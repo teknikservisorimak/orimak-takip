@@ -22243,15 +22243,7 @@ var _bekle = setInterval(function(){
         <td style="padding:5px 8px;font-weight:600;background:#f0f0f0;border-right:1px solid #ccc;">SERİ NO</td>
         <td style="padding:4px 8px;"><input id="pb_seri" class="oriform-input" style="width:100%;"/></td>
       </tr>
-      <tr>
-        <td style="padding:5px 8px;font-weight:600;background:#f0f0f0;border-top:1px solid #ccc;border-right:1px solid #ccc;">PARA BİRİMİ</td>
-        <td colspan="3" style="padding:4px 8px;border-top:1px solid #ccc;">
-          <select id="pb_pb" onchange="window.pbHesapla()" style="border:none;border-bottom:1px solid #999;background:transparent;font-size:11px;outline:none;padding:1px 0;">
-            <option value="TL">TL (₺)</option><option value="EUR">EUR (€)</option><option value="USD">USD ($)</option>
-          </select>
-        </td>
-      </tr>
-    </table></div>
+          </table></div>
 
     <!-- DEĞİŞECEK MALZEMELER VE FİYATLAR -->
     <div class="oriform-scroll"><table width="100%" id="pbMalzTable" style="border-collapse:collapse;border:1px solid #555;font-size:11px;margin-bottom:14px;">
@@ -22270,7 +22262,7 @@ var _bekle = setInterval(function(){
             <td style="padding:4px 6px;text-align:center;border-bottom:1px solid #ccc;border-right:1px solid #ccc;">1</td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input" style="width:100%;" value="Kesim bıçakları"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-ay" style="width:50px;text-align:center;" value="6" oninput="window.pbAyDegisti(this)"/></td>
-            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/></td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><div style="display:flex;gap:4px;align-items:center;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/><select class="pb-pb" onchange="window.pbHesapla()" style="border:none;border-bottom:1px solid #999;background:transparent;font-size:10px;outline:none;"><option value="TL">₺</option><option value="EUR">€</option><option value="USD">$</option></select></div></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-adet" style="width:50px;text-align:center;" value="2" oninput="window.pbHesapla()"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;text-align:right;" class="pb-yil"></td>
           </tr>
@@ -22278,7 +22270,7 @@ var _bekle = setInterval(function(){
             <td style="padding:4px 6px;text-align:center;border-bottom:1px solid #ccc;border-right:1px solid #ccc;">2</td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input" style="width:100%;" value="Hava filtresi (pnömatik hat)"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-ay" style="width:50px;text-align:center;" value="6" oninput="window.pbAyDegisti(this)"/></td>
-            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/></td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><div style="display:flex;gap:4px;align-items:center;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/><select class="pb-pb" onchange="window.pbHesapla()" style="border:none;border-bottom:1px solid #999;background:transparent;font-size:10px;outline:none;"><option value="TL">₺</option><option value="EUR">€</option><option value="USD">$</option></select></div></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-adet" style="width:50px;text-align:center;" value="2" oninput="window.pbHesapla()"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;text-align:right;" class="pb-yil"></td>
           </tr>
@@ -22286,7 +22278,7 @@ var _bekle = setInterval(function(){
             <td style="padding:4px 6px;text-align:center;border-bottom:1px solid #ccc;border-right:1px solid #ccc;">3</td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input" style="width:100%;" value="Yapıştırma tutkal memesi ve filtresi"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-ay" style="width:50px;text-align:center;" value="3" oninput="window.pbAyDegisti(this)"/></td>
-            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/></td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><div style="display:flex;gap:4px;align-items:center;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/><select class="pb-pb" onchange="window.pbHesapla()" style="border:none;border-bottom:1px solid #999;background:transparent;font-size:10px;outline:none;"><option value="TL">₺</option><option value="EUR">€</option><option value="USD">$</option></select></div></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-adet" style="width:50px;text-align:center;" value="4" oninput="window.pbHesapla()"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;text-align:right;" class="pb-yil"></td>
           </tr>
@@ -22294,7 +22286,7 @@ var _bekle = setInterval(function(){
             <td style="padding:4px 6px;text-align:center;border-bottom:1px solid #ccc;border-right:1px solid #ccc;">4</td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input" style="width:100%;" value="Lineer kılavuz ve rulman yağlaması"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-ay" style="width:50px;text-align:center;" value="3" oninput="window.pbAyDegisti(this)"/></td>
-            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/></td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><div style="display:flex;gap:4px;align-items:center;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/><select class="pb-pb" onchange="window.pbHesapla()" style="border:none;border-bottom:1px solid #999;background:transparent;font-size:10px;outline:none;"><option value="TL">₺</option><option value="EUR">€</option><option value="USD">$</option></select></div></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-adet" style="width:50px;text-align:center;" value="4" oninput="window.pbHesapla()"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;text-align:right;" class="pb-yil"></td>
           </tr>
@@ -22302,7 +22294,7 @@ var _bekle = setInterval(function(){
             <td style="padding:4px 6px;text-align:center;border-bottom:1px solid #ccc;border-right:1px solid #ccc;">5</td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input" style="width:100%;" value="Konveyör kayışı"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-ay" style="width:50px;text-align:center;" value="12" oninput="window.pbAyDegisti(this)"/></td>
-            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/></td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><div style="display:flex;gap:4px;align-items:center;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/><select class="pb-pb" onchange="window.pbHesapla()" style="border:none;border-bottom:1px solid #999;background:transparent;font-size:10px;outline:none;"><option value="TL">₺</option><option value="EUR">€</option><option value="USD">$</option></select></div></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-adet" style="width:50px;text-align:center;" value="1" oninput="window.pbHesapla()"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;text-align:right;" class="pb-yil"></td>
           </tr>
@@ -22310,7 +22302,7 @@ var _bekle = setInterval(function(){
             <td style="padding:4px 6px;text-align:center;border-bottom:1px solid #ccc;border-right:1px solid #ccc;">6</td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input" style="width:100%;" value="Hidrolik / pnömatik sızdırmazlık contaları"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-ay" style="width:50px;text-align:center;" value="12" oninput="window.pbAyDegisti(this)"/></td>
-            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/></td>
+            <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;"><div style="display:flex;gap:4px;align-items:center;"><input class="oriform-input pb-fiyat" style="width:100%;text-align:right;" value="" placeholder="0,00" oninput="window.pbHesapla()"/><select class="pb-pb" onchange="window.pbHesapla()" style="border:none;border-bottom:1px solid #999;background:transparent;font-size:10px;outline:none;"><option value="TL">₺</option><option value="EUR">€</option><option value="USD">$</option></select></div></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;border-right:1px solid #ccc;text-align:center;"><input class="oriform-input pb-adet" style="width:50px;text-align:center;" value="1" oninput="window.pbHesapla()"/></td>
             <td style="padding:4px 6px;border-bottom:1px solid #ccc;text-align:right;" class="pb-yil"></td>
           </tr>
@@ -22373,35 +22365,30 @@ var _bekle = setInterval(function(){
 // ════════════════════════════════════════════════════════
 function pbFmt(n){ return n.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
-window.pbSym = function() {
-  var v = document.getElementById('pb_pb');
-  var k = v ? v.value : 'TL';
-  return k === 'EUR' ? '€' : k === 'USD' ? '$' : '₺';
-};
+function pbSymOf(k) { return k === 'EUR' ? '€' : k === 'USD' ? '$' : '₺'; }
 
 window.pbHesapla = function() {
-  var toplam = 0;
+  var toplam = 0, parBirimleri = {};
   document.querySelectorAll('#pbMalzBody tr').forEach(function(tr) {
     var ay = parseFloat(String(tr.querySelector('.pb-ay').value||'0').replace(',','.')) || 0;
     var f  = parseFloat(String(tr.querySelector('.pb-fiyat').value||'0').replace(',','.')) || 0;
+    var pb = tr.querySelector('.pb-pb').value;
     var adet = parseFloat(String(tr.querySelector('.pb-adet').value||'0').replace(',','.')) || 0;
     var yil = adet * f;
-    tr.querySelector('.pb-yil').textContent = yil > 0 ? pbFmt(yil) + '\u00A0' + window.pbSym() : '';
+    tr.querySelector('.pb-yil').textContent = yil > 0 ? pbFmt(yil) + '\u00A0' + pbSymOf(pb) : '';
+    if (yil > 0) parBirimleri[pb] = (parBirimleri[pb] || 0) + yil;
     toplam += yil;
   });
+  var keys = Object.keys(parBirimleri);
+  var sym = keys.length === 1 ? pbSymOf(keys[0]) : '₺';
+  var fmt = function(v) {
+    return keys.length > 1 ? 'Karma Para Birimi' : pbFmt(v) + '\u00A0' + sym;
+  };
   var oran = (parseFloat((document.getElementById('pbKdvOran')||{}).value || '20') || 0) / 100;
   var kdv = toplam * oran;
-  document.getElementById('pbToplam').textContent = pbFmt(toplam) + '\u00A0' + window.pbSym();
-  document.getElementById('pbKdv').textContent = pbFmt(kdv) + '\u00A0' + window.pbSym();
-  document.getElementById('pbGenel').textContent = pbFmt(toplam + kdv) + '\u00A0' + window.pbSym();
-};
-
-window.pbAyDegisti = function(el) {
-  var tr = el.closest('tr');
-  var ay = parseFloat(String(el.value||'0').replace(',','.')) || 0;
-  var adetEl = tr.querySelector('.pb-adet');
-  adetEl.value = ay > 0 ? String(Math.round(12 / ay * 100) / 100).replace('.',',') : '';
-  window.pbHesapla();
+  document.getElementById('pbToplam').textContent = fmt(toplam);
+  document.getElementById('pbKdv').textContent = fmt(kdv);
+  document.getElementById('pbGenel').textContent = fmt(toplam + kdv);
 };
 
 window.openPeriyodikBakimTeklifi = function() {
