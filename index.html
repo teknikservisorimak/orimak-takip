@@ -22243,6 +22243,14 @@ var _bekle = setInterval(function(){
         <td style="padding:5px 8px;font-weight:600;background:#f0f0f0;border-right:1px solid #ccc;">SERİ NO</td>
         <td style="padding:4px 8px;"><input id="pb_seri" class="oriform-input" style="width:100%;"/></td>
       </tr>
+      <tr>
+        <td style="padding:5px 8px;font-weight:600;background:#f0f0f0;border-top:1px solid #ccc;border-right:1px solid #ccc;">PARA BİRİMİ</td>
+        <td colspan="3" style="padding:4px 8px;border-top:1px solid #ccc;">
+          <select id="pb_pb" onchange="window.pbHesapla()" style="border:none;border-bottom:1px solid #999;background:transparent;font-size:11px;outline:none;padding:1px 0;">
+            <option value="TL">TL (₺)</option><option value="EUR">EUR (€)</option><option value="USD">USD ($)</option>
+          </select>
+        </td>
+      </tr>
     </table></div>
 
     <!-- DEĞİŞECEK MALZEMELER VE FİYATLAR -->
@@ -22365,6 +22373,12 @@ var _bekle = setInterval(function(){
 // ════════════════════════════════════════════════════════
 function pbFmt(n){ return n.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}); }
 
+window.pbSym = function() {
+  var v = document.getElementById('pb_pb');
+  var k = v ? v.value : 'TL';
+  return k === 'EUR' ? '€' : k === 'USD' ? '$' : '₺';
+};
+
 window.pbHesapla = function() {
   var toplam = 0;
   document.querySelectorAll('#pbMalzBody tr').forEach(function(tr) {
@@ -22372,14 +22386,14 @@ window.pbHesapla = function() {
     var f  = parseFloat(String(tr.querySelector('.pb-fiyat').value||'0').replace(',','.')) || 0;
     var adet = parseFloat(String(tr.querySelector('.pb-adet').value||'0').replace(',','.')) || 0;
     var yil = adet * f;
-    tr.querySelector('.pb-yil').textContent = yil > 0 ? pbFmt(yil) + '\u00A0₺' : '';
+    tr.querySelector('.pb-yil').textContent = yil > 0 ? pbFmt(yil) + '\u00A0' + window.pbSym() : '';
     toplam += yil;
   });
   var oran = (parseFloat((document.getElementById('pbKdvOran')||{}).value || '20') || 0) / 100;
   var kdv = toplam * oran;
-  document.getElementById('pbToplam').textContent = pbFmt(toplam) + '\u00A0₺';
-  document.getElementById('pbKdv').textContent = pbFmt(kdv) + '\u00A0₺';
-  document.getElementById('pbGenel').textContent = pbFmt(toplam + kdv) + '\u00A0₺';
+  document.getElementById('pbToplam').textContent = pbFmt(toplam) + '\u00A0' + window.pbSym();
+  document.getElementById('pbKdv').textContent = pbFmt(kdv) + '\u00A0' + window.pbSym();
+  document.getElementById('pbGenel').textContent = pbFmt(toplam + kdv) + '\u00A0' + window.pbSym();
 };
 
 window.pbAyDegisti = function(el) {
