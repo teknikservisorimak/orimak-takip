@@ -13193,6 +13193,7 @@ function stRender() {
   }).join('');
   // Asistan › Notlar sekmesi (yalnızca izinli kullanıcılarda görünür)
   if (typeof window.asNotSekmesi === 'function') { try { tabs += window.asNotSekmesi(); } catch(e){} }
+  if (typeof window.bcSekmeHtml === 'function') { try { tabs += window.bcSekmeHtml(); } catch(e){} }
 
   p.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:18px;flex-wrap:wrap;gap:12px;">'+
     '<div style="display:flex;align-items:center;gap:14px;">'+
@@ -14647,6 +14648,7 @@ function stRenderContent() {
   if (!box) return;
   // Asistan › Notlar sekmesi açıkken içerik alanını asistan modülü çizer
   if (window._asNotlarAcik && typeof window.asIcerikCiz === 'function') { window.asIcerikCiz(box); return; }
+  if (window._bcAcik && typeof window.bcIcerikCiz === 'function') { window.bcIcerikCiz(box); return; }
   var pg = ST_PAGES[stActiveIdx];
   var fname = pg[0], label = pg[1];
 
@@ -15310,6 +15312,7 @@ window.stKatChange = function(rowIdx, colIdx, sel) {
 window.stSwitchPage = function(i) {
   if (typeof window.stAltGorur === 'function' && ST_PAGES[i] && !window.stAltGorur(ST_PAGES[i][0])) return;
   window._asNotlarAcik = false;
+  window._bcAcik = false;
   if (typeof window.asSekmeStil === 'function') { try { window.asSekmeStil(); } catch(e){} }
   stActiveIdx = i;
   stSearchQuery = '';
@@ -16176,6 +16179,7 @@ window.stSwitchTo = function() {
   if (role !== 'admin' && role !== 'manager') return;
   var sayfalar = window._currentSayfalar || [];
   if (sayfalar.length > 0 && !sayfalar.includes('SERVİS TAKİP')) return;
+  window._bcAcik = false;
   try { localStorage.setItem('orimak_lastPage', JSON.stringify({type:'special', key:'st'})); } catch(e){}
   document.querySelectorAll('.sheet-panel').forEach(function(p){ p.classList.remove('active'); });
   var ypp = document.getElementById('ypanel'); if (ypp) ypp.style.display='none';
@@ -16187,12 +16191,14 @@ window.stSwitchTo = function() {
   if (btn) btn.classList.add('active');
   var p = document.getElementById('stPanel');
   if (p) { p.style.display='block'; stLoad(); }
+  ['statsBar','toolBar','legendBar'].forEach(function(id){ var el = document.getElementById(id); if (el) el.style.display = 'none'; });
   if (typeof updatePageTitleBar === 'function') updatePageTitleBar();
 };
 
 function stSwitchAway() {
   var p = document.getElementById('stPanel');
   if (p) p.style.display = 'none';
+  if (p && p.style.display === 'none') ['statsBar','toolBar','legendBar'].forEach(function(id){ var el = document.getElementById(id); if (el && el.style.display === 'none') el.style.display = ''; });
   var b = document.getElementById('tabBtn-st');
   if (b) b.classList.remove('active');
 }
@@ -22653,6 +22659,8 @@ function bcToast(msg, err) {
 
 // ── Render (yalnızca dinamik alanlar; form yazarken bozulmasın diye) ──
 function bcRender() {
+  var _cnt = bcEl('bcTabCount');
+  if (_cnt) { var _f = bcCompute(), _a = 0; Object.keys(_f).forEach(function(k){ if (_f[k].durum === 'alarm') _a++; }); _cnt.textContent = _a; }
   if (!bcEl('bcPanel')) return;
   var firms = bcCompute();
   var names = Object.keys(firms).sort(function(a, b) { return a.localeCompare(b, 'tr'); });
@@ -22729,29 +22737,13 @@ function bcRender() {
   if (cnt) cnt.textContent = alarmCount;
 }
 
-// ── Panel / sekme ──
+// ── Panel: Servis Takip içinde "Bıçak Takip" alt sekmesi (Notlar sekmesinin yanında) ──
 function bcInjectStyle() {
   if (bcEl('bcStyle')) return;
   var s = document.createElement('style');
   s.id = 'bcStyle';
   s.textContent = BC_CSS;
   document.head.appendChild(s);
-}
-
-function bcCreatePanel() {
-  bcInjectStyle();
-  if (bcEl('bcPanel')) return;
-  var c = bcEl('sheetsContainer');
-  if (!c) return;
-  var p = document.createElement('div');
-  p.id = 'bcPanel';
-  p.style.display = 'none';
-  p.innerHTML = BC_HTML;
-  c.appendChild(p);
-  bcEl('bcTarih').value = bcToday();
-  p.addEventListener('click', bcOnClick);
-  p.addEventListener('change', bcOnChange);
-  bcRender();
 }
 
 function bcOnClick(e) {
@@ -22774,57 +22766,63 @@ function bcOnChange(e) {
   }
 }
 
-function bcAddTab() {
-  var w = bcEl('tabsWrap');
-  if (!w || bcEl('tabBtn-bc')) return;
-  var b = document.createElement('button');
-  b.className = 'tab-btn';
-  b.id = 'tabBtn-bc';
-  b.innerHTML = '🔪 Bıçak Takip <span class="tab-count" id="bcTabCount">0</span>';
-  b.onclick = function() { bcSwitchTo(); };
-  w.appendChild(b);
-  bcRender();
+function bcTabStyle(a) {
+  return 'background:' + (a ? 'rgba(245,166,35,.1)' : 'transparent') + ';color:' + (a ? 'var(--orange)' : '#888') +
+    ';border:none;border-bottom:2px solid ' + (a ? 'var(--orange)' : 'transparent') +
+    ';padding:11px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1.5px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;';
 }
 
-function bcSwitchAway() {
-  var p = bcEl('bcPanel');
-  if (p) p.style.display = 'none';
-  var b = bcEl('tabBtn-bc');
-  if (b) b.classList.remove('active');
+function bcSekmeStil() {
+  var b = bcEl('bcSekmeTab');
+  if (b) b.setAttribute('style', bcTabStyle(!!window._bcAcik));
 }
 
-window.bcSwitchTo = function() {
-  if (!bcAllowed()) return;
-  document.querySelectorAll('.sheet-panel').forEach(function(p) { p.classList.remove('active'); });
-  var ypp = bcEl('ypanel'); if (ypp) ypp.style.display = 'none';
-  var snp = bcEl('snPanel'); if (snp) snp.style.display = 'none';
-  if (typeof window.stSwitchAway === 'function') window.stSwitchAway();
-  document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
-  document.querySelectorAll('.tab-machine-child').forEach(function(b) { b.classList.remove('active'); });
-  document.querySelectorAll('.tab-machine-header').forEach(function(h) { h.classList.remove('has-active'); });
-  var btn = bcEl('tabBtn-bc'); if (btn) btn.classList.add('active');
-  var p = bcEl('bcPanel');
-  if (p) { p.style.display = 'block'; bcRender(); }
-  if (typeof updatePageTitleBar === 'function') updatePageTitleBar();
+// stRender sekme çubuğunu kurarken çağırır (Notlar'ın hemen sağına)
+window.bcSekmeHtml = function() {
+  if (!bcAllowed()) return '';
+  var a = !!window._bcAcik;
+  var firms = bcCompute(), alarm = 0;
+  Object.keys(firms).forEach(function(k) { if (firms[k].durum === 'alarm') alarm++; });
+  return '<button id="bcSekmeTab" onclick="window.bcSekmeAc()" style="' + bcTabStyle(a) + '">🔪 Bıçak Takip ' +
+    '<span id="bcTabCount" style="font-size:10px;color:' + (alarm ? '#e5484d' : '#666') + ';background:#1e1e1e;padding:1px 6px;border-radius:8px;">' + alarm + '</span></button>';
 };
 
-// Başka bir sekmeye tıklanınca bu panel gizlenir
-document.addEventListener('click', function(e) {
-  var t = e.target && e.target.closest ? e.target.closest('.tab-btn, .tab-machine-child') : null;
-  if (t && t.id !== 'tabBtn-bc') bcSwitchAway();
-}, true);
+window.bcSekmeAc = function() {
+  if (!bcAllowed()) return;
+  window._bcAcik = true;
+  window._asNotlarAcik = false;
+  if (typeof window.asSekmeStil === 'function') { try { window.asSekmeStil(); } catch(e) {} }
+  document.querySelectorAll('.st-mtab').forEach(function(t) {
+    t.classList.remove('active');
+    t.style.background = 'transparent'; t.style.color = '#888'; t.style.borderBottom = '2px solid transparent';
+  });
+  bcSekmeStil();
+  if (typeof window.stRenderContent === 'function') window.stRenderContent();
+};
 
-// buildUI sonrası paneli ve sekmeyi yeniden kur
-var _bcOBU = window.buildUI;
-if (typeof _bcOBU === 'function') {
-  window.buildUI = function() {
-    var r = _bcOBU.apply(this, arguments);
-    bcCreatePanel();
-    bcAddTab();
+// stRenderContent çağırır: Bıçak sekmesi açıkken içerik alanını biz çizeriz
+window.bcIcerikCiz = function(box) {
+  bcInjectStyle();
+  if (!box.querySelector('#bcPanel')) {
+    box.innerHTML = '<div id="bcPanel">' + BC_HTML + '</div>';
+    var p = box.querySelector('#bcPanel');
+    p.addEventListener('click', bcOnClick);
+    p.addEventListener('change', bcOnChange);
+    bcEl('bcTarih').value = bcToday();
+  }
+  bcRender();
+};
+
+// Notlar sekmesi açılınca Bıçak sekmesi kapanır
+var _bcAsOrig = window.asSekmeAc;
+if (typeof _bcAsOrig === 'function') {
+  window.asSekmeAc = function() {
+    window._bcAcik = false;
+    var r = _bcAsOrig.apply(this, arguments);
+    bcSekmeStil();
     return r;
   };
 }
-setTimeout(function() { bcCreatePanel(); bcAddTab(); }, 300);
 
 window.addEventListener('firebaseReady', function() { bcStartListen(); if (bcDirty) bcFlush(); });
 if (window._db) bcStartListen();
