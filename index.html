@@ -22408,5 +22408,428 @@ window.closePeriyodikBakimTeklifi = function() {
   document.getElementById('perBakimModal').classList.remove('open');
 };
 </script>
+<script>
+// ═══════════════════════════════════════════════════════════
+// BIÇAK TAKİP — Servis Takip sekmesinin yanında bağımsız modül
+// Firmaların bileme gönderimlerini ve sıfır bıçak takımlarını izler.
+// Veri Firestore'da (malzeme/bicak_takip) tutulur; yerelde yedeklenir.
+// Kural: eşik kadar bileme gönderildikten sonra sıfır bıçak takılmalı.
+// ═══════════════════════════════════════════════════════════
+(function(){
+
+var BC_COL = 'malzeme';
+var BC_DOC = 'bicak_takip';
+var BC_LS  = 'orimak_bicak_takip';
+var BC_ROLES = { admin: true, manager: true };
+
+var bcState = { events: [], esik: 2 };
+try {
+  var _bcSaved = JSON.parse(localStorage.getItem(BC_LS) || 'null');
+  if (_bcSaved && Array.isArray(_bcSaved.events)) {
+    bcState = { events: _bcSaved.events, esik: _bcSaved.esik || 2 };
+  }
+} catch(e) {}
+
+var bcDirty = false;      // yerel değişiklik henüz buluta yazılmadı
+var bcSaveTimer = null;
+var bcUnsub = null;
+var bcFilter = '';
+
+var BC_HTML =
+  '<div class="bc-head">🔪 BIÇAK TAKİP</div>' +
+  '<div class="bc-stats" id="bcStats"></div>' +
+  '<div class="bc-card">' +
+    '<div class="bc-title">Yeni kayıt</div>' +
+    '<div class="bc-form">' +
+      '<div><label>Firma</label><input id="bcFirma" class="bc-in" list="bcFirmaList" placeholder="Firma adı"><datalist id="bcFirmaList"></datalist></div>' +
+      '<div><label>Tür</label><select id="bcTip" class="bc-in"><option value="bileme">Bileme gönderildi</option><option value="sifir">Sıfır bıçak takıldı</option></select></div>' +
+      '<div><label>Tarih</label><input id="bcTarih" type="date" class="bc-in"></div>' +
+      '<div><label>Adet</label><input id="bcAdet" type="number" min="1" value="1" class="bc-in"></div>' +
+      '<div><label>Not</label><input id="bcNot" class="bc-in" placeholder="İsteğe bağlı"></div>' +
+      '<div><button class="bc-btn" data-bc-act="kaydet">＋ KAYDET</button></div>' +
+    '</div>' +
+    '<div class="bc-esik-row">Sıfır uyarı eşiği: <input id="bcEsikIn" type="number" min="1" max="20" class="bc-in bc-esik-in"> bileme gönderiminden sonra sıfır bıçak uyarısı çıkar.</div>' +
+  '</div>' +
+  '<div class="bc-card"><div class="bc-title">Firma durumu</div><div class="bc-scroll" id="bcFirmTable"></div></div>' +
+  '<div class="bc-card">' +
+    '<div class="bc-title bc-title-row"><span>Geçmiş</span>' +
+      '<span class="bc-title-tools"><select id="bcFilter" class="bc-in bc-filter"></select>' +
+      '<button class="bc-btn ghost" data-bc-act="csv">CSV İNDİR</button></span></div>' +
+    '<div class="bc-scroll" id="bcHist"></div>' +
+  '</div>';
+
+var BC_CSS =
+  "#bcPanel{padding:24px 8px;max-width:none;}" +
+  ".bc-head{font-family:'Barlow Condensed',sans-serif;font-size:22px;font-weight:700;letter-spacing:2px;color:var(--orange);margin-bottom:16px;}" +
+  ".bc-stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:16px;}" +
+  ".bc-stat{background:#1e1e1e;border:1px solid #2a2a2a;border-radius:10px;padding:14px 16px;}" +
+  ".bc-stat-v{font-family:'Barlow Condensed',sans-serif;font-size:30px;font-weight:700;line-height:1.1;}" +
+  ".bc-stat-l{font-size:12px;color:#888;letter-spacing:.5px;}" +
+  ".bc-card{background:#1e1e1e;border:1px solid #2a2a2a;border-radius:10px;padding:16px;margin-bottom:16px;}" +
+  ".bc-title{font-family:'Barlow Condensed',sans-serif;font-size:13px;font-weight:700;letter-spacing:1.5px;color:#888;margin-bottom:12px;text-transform:uppercase;}" +
+  ".bc-title-row{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;}" +
+  ".bc-title-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;}" +
+  ".bc-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;align-items:end;}" +
+  ".bc-form label{display:block;font-size:11px;color:#888;margin-bottom:4px;letter-spacing:.5px;}" +
+  ".bc-in{width:100%;box-sizing:border-box;background:#141414;border:1px solid #333;color:#ddd;border-radius:6px;padding:8px 10px;font-size:14px;}" +
+  ".bc-filter{width:200px;}" +
+  ".bc-esik-row{margin-top:12px;font-size:12px;color:#888;display:flex;align-items:center;gap:8px;flex-wrap:wrap;}" +
+  ".bc-esik-in{width:80px;}" +
+  ".bc-btn{background:rgba(245,166,35,.12);border:1px solid rgba(245,166,35,.35);color:var(--orange);border-radius:6px;padding:8px 14px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:13px;letter-spacing:1px;cursor:pointer;white-space:nowrap;}" +
+  ".bc-btn.green{background:rgba(63,185,80,.12);border-color:rgba(63,185,80,.4);color:#3fb950;}" +
+  ".bc-btn.ghost{background:transparent;border-color:#333;color:#888;}" +
+  ".bc-btn.del{background:transparent;border-color:#5a2a2c;color:#e5484d;padding:4px 10px;}" +
+  ".bc-scroll{overflow-x:auto;}" +
+  ".bc-table{width:100%;border-collapse:collapse;font-size:13px;}" +
+  ".bc-table th{text-align:left;font-family:'Barlow Condensed',sans-serif;font-size:11px;letter-spacing:1.2px;color:#777;font-weight:700;padding:8px;border-bottom:1px solid #2a2a2a;text-transform:uppercase;white-space:nowrap;}" +
+  ".bc-table td{padding:9px 8px;border-bottom:1px solid #222;color:#ddd;vertical-align:middle;}" +
+  ".bc-table td.c,.bc-table th.c{text-align:center;}" +
+  ".bc-badge{display:inline-block;padding:3px 9px;border-radius:10px;font-size:11px;font-weight:700;letter-spacing:.5px;white-space:nowrap;}" +
+  ".bc-badge.alarm{background:rgba(229,72,77,.15);color:#e5484d;border:1px solid rgba(229,72,77,.4);}" +
+  ".bc-badge.yakin{background:rgba(245,166,35,.12);color:#f5a623;border:1px solid rgba(245,166,35,.35);}" +
+  ".bc-badge.ok{background:rgba(63,185,80,.1);color:#3fb950;border:1px solid rgba(63,185,80,.3);}" +
+  ".bc-badge.bileme{background:rgba(245,166,35,.12);color:#f5a623;}" +
+  ".bc-badge.sifir{background:rgba(63,185,80,.12);color:#3fb950;}" +
+  ".bc-empty{color:#666;text-align:center;padding:18px;font-size:13px;}" +
+  ".bc-toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(20px);background:#1e1e1e;border:1px solid #3fb950;color:#ddd;padding:10px 16px;border-radius:8px;opacity:0;transition:.25s;pointer-events:none;z-index:99999;font-size:13px;}" +
+  ".bc-toast.show{opacity:1;transform:translateX(-50%) translateY(0);}" +
+  ".bc-toast.err{border-color:#e5484d;}";
+
+function bcEsc(s) {
+  return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+function bcUid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+function bcToday() {
+  var d = new Date();
+  return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+}
+function bcFmt(t) { var p = String(t || '').split('-'); return p.length === 3 ? p[2] + '.' + p[1] + '.' + p[0] : '—'; }
+function bcEsik() { var n = parseInt(bcState.esik, 10); return n >= 1 ? n : 2; }
+function bcAdetOf(e) { var n = parseInt(e.adet, 10); return n > 0 ? n : 1; }
+function bcAllowed() { return !!BC_ROLES[window._currentRole]; }
+function bcSort(a, b) {
+  if (a.tarih !== b.tarih) return a.tarih < b.tarih ? -1 : 1;
+  return (a.ts || 0) - (b.ts || 0);
+}
+function bcEl(id) { return document.getElementById(id); }
+
+// Aynı firma farklı yazıldıysa (büyük/küçük harf) mevcut adı kullan
+function bcCanonical(name) {
+  var low = name.toLocaleLowerCase('tr');
+  for (var i = 0; i < bcState.events.length; i++) {
+    if (String(bcState.events[i].firma).toLocaleLowerCase('tr') === low) return bcState.events[i].firma;
+  }
+  return name;
+}
+
+// Her firma için: sıfırdan beri bileme sayısı, toplamlar, son tarihler, durum
+function bcCompute() {
+  var firms = {};
+  bcState.events.forEach(function(e) {
+    if (!firms[e.firma]) firms[e.firma] = { name: e.firma, evs: [], bTop: 0, sTop: 0, sayac: 0, sonB: '', sonS: '' };
+    firms[e.firma].evs.push(e);
+  });
+  var esik = bcEsik();
+  Object.keys(firms).forEach(function(k) {
+    var f = firms[k];
+    f.evs.sort(bcSort);
+    f.evs.forEach(function(e) {
+      if (e.tip === 'sifir') {
+        f.sTop += bcAdetOf(e);
+        f.sayac = 0;                       // sıfır takılınca sayaç sıfırlanır
+        if (!f.sonS || e.tarih > f.sonS) f.sonS = e.tarih;
+      } else {
+        f.bTop += bcAdetOf(e);
+        f.sayac++;
+        if (!f.sonB || e.tarih > f.sonB) f.sonB = e.tarih;
+      }
+    });
+    f.durum = f.sayac >= esik ? 'alarm' : (esik > 1 && f.sayac === esik - 1 ? 'yakin' : 'ok');
+  });
+  return firms;
+}
+
+// ── Kayıt / Firestore ──
+function bcFlush() {
+  if (!window._db || !window._fsSetDoc || !window._fsDoc) return;
+  var payload = JSON.stringify(bcState);
+  window._fsSetDoc(window._fsDoc(window._db, BC_COL, BC_DOC), { data: payload, updatedAt: Date.now() })
+    .then(function() { if (JSON.stringify(bcState) === payload) bcDirty = false; })
+    .catch(function(err) {
+      console.error('[Bıçak Takip] kayıt hatası', err);
+      bcToast('Bulut kaydı başarısız, bağlantı gelince tekrar denenecek', true);
+    });
+}
+
+function bcPersist() {
+  bcDirty = true;
+  try { localStorage.setItem(BC_LS, JSON.stringify(bcState)); } catch(e) {}
+  clearTimeout(bcSaveTimer);
+  bcSaveTimer = setTimeout(bcFlush, 300);
+}
+
+// Buluttaki değişiklikleri canlı dinle (birden fazla kullanıcı aynı anda girebilir)
+function bcStartListen() {
+  if (bcUnsub || !window._db || !window._fsOnSnapshot || !window._fsDoc) return;
+  bcUnsub = window._fsOnSnapshot(window._fsDoc(window._db, BC_COL, BC_DOC), function(snap) {
+    if (!snap || (snap.metadata && snap.metadata.hasPendingWrites)) return;
+    if (bcDirty) { bcFlush(); return; }                 // yerel değişiklik öncelikli
+    if (!snap.exists()) { if (bcState.events.length) bcPersist(); return; }
+    var d = snap.data() || {};
+    if (!d.data) return;
+    try {
+      var obj = JSON.parse(d.data);
+      if (obj && Array.isArray(obj.events)) {
+        bcState = { events: obj.events, esik: obj.esik || bcEsik() };
+        try { localStorage.setItem(BC_LS, JSON.stringify(bcState)); } catch(e) {}
+        bcRender();
+      }
+    } catch(e) {}
+  }, function(err) {
+    console.error('[Bıçak Takip] dinleme hatası', err);
+    bcUnsub = null;
+  });
+}
+
+// ── Eylemler ──
+function bcAdd() {
+  var firmaIn = bcEl('bcFirma');
+  var firma = bcCanonical((firmaIn.value || '').trim());
+  if (!firma || firma === '') { bcToast('Firma adı girin', true); firmaIn.focus(); return; }
+  var tip = bcEl('bcTip').value === 'sifir' ? 'sifir' : 'bileme';
+  var tarih = bcEl('bcTarih').value || bcToday();
+  var adet = parseInt(bcEl('bcAdet').value, 10);
+  if (!(adet > 0)) adet = 1;
+  var not = (bcEl('bcNot').value || '').trim();
+  bcState.events.push({ id: bcUid(), firma: firma, tip: tip, tarih: tarih, adet: adet, not: not, ts: Date.now() });
+  bcEl('bcNot').value = '';
+  bcEl('bcAdet').value = 1;
+  bcPersist();
+  bcRender();
+  bcToast((tip === 'sifir' ? 'Sıfır bıçak' : 'Bileme') + ' kaydedildi: ' + firma);
+}
+
+function bcQuickSifir(firma) {
+  if (!confirm(firma + ' için bugün sıfır bıçak takıldı olarak kaydedilsin mi?')) return;
+  bcState.events.push({ id: bcUid(), firma: firma, tip: 'sifir', tarih: bcToday(), adet: 1, not: '', ts: Date.now() });
+  bcPersist();
+  bcRender();
+  bcToast('Sıfır bıçak kaydedildi: ' + firma);
+}
+
+function bcDelete(id) {
+  var e = bcState.events.filter(function(x) { return x.id === id; })[0];
+  if (!e) return;
+  if (!confirm('Bu kayıt silinsin mi?\n' + bcFmt(e.tarih) + ' · ' + e.firma + ' · ' + (e.tip === 'sifir' ? 'Sıfır takıldı' : 'Bileme gönderildi'))) return;
+  bcState.events = bcState.events.filter(function(x) { return x.id !== id; });
+  bcPersist();
+  bcRender();
+}
+
+function bcExport() {
+  var rows = [['Tarih', 'Firma', 'Tür', 'Adet', 'Not']];
+  bcState.events.slice().sort(bcSort).forEach(function(e) {
+    rows.push([e.tarih, e.firma, e.tip === 'sifir' ? 'Sıfır takıldı' : 'Bileme gönderildi', bcAdetOf(e), e.not || '']);
+  });
+  var csv = '﻿' + rows.map(function(r) {
+    return r.map(function(c) { return '"' + String(c).replace(/"/g, '""') + '"'; }).join(';');
+  }).join('\r\n');
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8' }));
+  a.download = 'bicak_takip_' + bcToday() + '.csv';
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(function() { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+}
+
+function bcToast(msg, err) {
+  var t = bcEl('bcToast');
+  if (!t) { t = document.createElement('div'); t.id = 'bcToast'; document.body.appendChild(t); }
+  t.textContent = msg;
+  t.className = 'bc-toast show' + (err ? ' err' : '');
+  clearTimeout(t._h);
+  t._h = setTimeout(function() { t.classList.remove('show'); }, 2600);
+}
+
+// ── Render (yalnızca dinamik alanlar; form yazarken bozulmasın diye) ──
+function bcRender() {
+  if (!bcEl('bcPanel')) return;
+  var firms = bcCompute();
+  var names = Object.keys(firms).sort(function(a, b) { return a.localeCompare(b, 'tr'); });
+  var alarmCount = 0, bTot = 0, sTot = 0;
+  names.forEach(function(n) {
+    var f = firms[n];
+    if (f.durum === 'alarm') alarmCount++;
+    bTot += f.bTop; sTot += f.sTop;
+  });
+
+  bcEl('bcFirmaList').innerHTML = names.map(function(n) { return '<option value="' + bcEsc(n) + '">'; }).join('');
+
+  var filt = bcEl('bcFilter');
+  filt.innerHTML = '<option value="">Tüm firmalar</option>' + names.map(function(n) {
+    return '<option value="' + bcEsc(n) + '">' + bcEsc(n) + '</option>';
+  }).join('');
+  if (bcFilter && names.indexOf(bcFilter) < 0) bcFilter = '';
+  filt.value = bcFilter;
+
+  var esikIn = bcEl('bcEsikIn');
+  if (document.activeElement !== esikIn) esikIn.value = bcEsik();
+
+  function stat(label, value, color) {
+    return '<div class="bc-stat"><div class="bc-stat-v" style="color:' + color + '">' + value + '</div><div class="bc-stat-l">' + label + '</div></div>';
+  }
+  bcEl('bcStats').innerHTML =
+    stat('Firma', names.length, '#ddd') +
+    stat('Toplam bileme (adet)', bTot, 'var(--orange)') +
+    stat('Toplam sıfır (adet)', sTot, '#3fb950') +
+    stat('Sıfır takılmalı', alarmCount, alarmCount ? '#e5484d' : '#888');
+
+  var rank = { alarm: 0, yakin: 1, ok: 2 };
+  var order = names.slice().sort(function(a, b) {
+    var ra = rank[firms[a].durum], rb = rank[firms[b].durum];
+    return ra !== rb ? ra - rb : a.localeCompare(b, 'tr');
+  });
+  var badgeTxt = { alarm: 'SIFIR TAKILMALI', yakin: 'Bir bileme sonra sıfır', ok: 'Normal' };
+  var fRows = order.map(function(n) {
+    var f = firms[n];
+    return '<tr>' +
+      '<td><b>' + bcEsc(n) + '</b></td>' +
+      '<td class="c">' + f.sayac + '</td>' +
+      '<td class="c">' + f.bTop + '</td>' +
+      '<td class="c">' + f.sTop + '</td>' +
+      '<td>' + bcFmt(f.sonB) + '</td>' +
+      '<td>' + bcFmt(f.sonS) + '</td>' +
+      '<td><span class="bc-badge ' + f.durum + '">' + badgeTxt[f.durum] + '</span></td>' +
+      '<td><button class="bc-btn green" data-bc-act="sifir" data-bc-firma="' + bcEsc(n) + '">＋ Sıfır takıldı</button></td>' +
+      '</tr>';
+  }).join('');
+  bcEl('bcFirmTable').innerHTML = names.length
+    ? '<table class="bc-table"><thead><tr><th>Firma</th><th class="c">Sıfırdan beri bileme</th><th class="c">Toplam bileme</th><th class="c">Toplam sıfır</th><th>Son bileme</th><th>Son sıfır</th><th>Durum</th><th></th></tr></thead><tbody>' + fRows + '</tbody></table>'
+    : '<div class="bc-empty">Henüz kayıt yok. Yukarıdan ilk bileme veya sıfır bıçak kaydını ekleyin.</div>';
+
+  var hist = bcState.events
+    .filter(function(e) { return !bcFilter || e.firma === bcFilter; })
+    .slice().sort(function(a, b) { return bcSort(b, a); });
+  var hRows = hist.map(function(e) {
+    var isS = e.tip === 'sifir';
+    return '<tr>' +
+      '<td>' + bcFmt(e.tarih) + '</td>' +
+      '<td>' + bcEsc(e.firma) + '</td>' +
+      '<td><span class="bc-badge ' + (isS ? 'sifir' : 'bileme') + '">' + (isS ? 'Sıfır takıldı' : 'Bileme gönderildi') + '</span></td>' +
+      '<td class="c">' + bcAdetOf(e) + '</td>' +
+      '<td>' + bcEsc(e.not || '') + '</td>' +
+      '<td><button class="bc-btn del" data-bc-act="sil" data-bc-id="' + bcEsc(e.id) + '">Sil</button></td>' +
+      '</tr>';
+  }).join('');
+  bcEl('bcHist').innerHTML = hist.length
+    ? '<table class="bc-table"><thead><tr><th>Tarih</th><th>Firma</th><th>Tür</th><th class="c">Adet</th><th>Not</th><th></th></tr></thead><tbody>' + hRows + '</tbody></table>'
+    : '<div class="bc-empty">Kayıt yok.</div>';
+
+  var cnt = bcEl('bcTabCount');
+  if (cnt) cnt.textContent = alarmCount;
+}
+
+// ── Panel / sekme ──
+function bcInjectStyle() {
+  if (bcEl('bcStyle')) return;
+  var s = document.createElement('style');
+  s.id = 'bcStyle';
+  s.textContent = BC_CSS;
+  document.head.appendChild(s);
+}
+
+function bcCreatePanel() {
+  bcInjectStyle();
+  if (bcEl('bcPanel')) return;
+  var c = bcEl('sheetsContainer');
+  if (!c) return;
+  var p = document.createElement('div');
+  p.id = 'bcPanel';
+  p.style.display = 'none';
+  p.innerHTML = BC_HTML;
+  c.appendChild(p);
+  bcEl('bcTarih').value = bcToday();
+  p.addEventListener('click', bcOnClick);
+  p.addEventListener('change', bcOnChange);
+  bcRender();
+}
+
+function bcOnClick(e) {
+  var t = e.target && e.target.closest ? e.target.closest('[data-bc-act]') : null;
+  if (!t) return;
+  var act = t.getAttribute('data-bc-act');
+  if (act === 'kaydet') bcAdd();
+  else if (act === 'sifir') bcQuickSifir(t.getAttribute('data-bc-firma'));
+  else if (act === 'sil') bcDelete(t.getAttribute('data-bc-id'));
+  else if (act === 'csv') bcExport();
+}
+
+function bcOnChange(e) {
+  if (e.target.id === 'bcFilter') { bcFilter = e.target.value; bcRender(); }
+  if (e.target.id === 'bcEsikIn') {
+    var n = parseInt(e.target.value, 10);
+    bcState.esik = (n >= 1 && n <= 20) ? n : 2;
+    bcPersist();
+    bcRender();
+  }
+}
+
+function bcAddTab() {
+  var w = bcEl('tabsWrap');
+  if (!w || bcEl('tabBtn-bc')) return;
+  var b = document.createElement('button');
+  b.className = 'tab-btn';
+  b.id = 'tabBtn-bc';
+  b.innerHTML = '🔪 Bıçak Takip <span class="tab-count" id="bcTabCount">0</span>';
+  b.onclick = function() { bcSwitchTo(); };
+  w.appendChild(b);
+  bcRender();
+}
+
+function bcSwitchAway() {
+  var p = bcEl('bcPanel');
+  if (p) p.style.display = 'none';
+  var b = bcEl('tabBtn-bc');
+  if (b) b.classList.remove('active');
+}
+
+window.bcSwitchTo = function() {
+  if (!bcAllowed()) return;
+  document.querySelectorAll('.sheet-panel').forEach(function(p) { p.classList.remove('active'); });
+  var ypp = bcEl('ypanel'); if (ypp) ypp.style.display = 'none';
+  var snp = bcEl('snPanel'); if (snp) snp.style.display = 'none';
+  if (typeof window.stSwitchAway === 'function') window.stSwitchAway();
+  document.querySelectorAll('.tab-btn').forEach(function(b) { b.classList.remove('active'); });
+  document.querySelectorAll('.tab-machine-child').forEach(function(b) { b.classList.remove('active'); });
+  document.querySelectorAll('.tab-machine-header').forEach(function(h) { h.classList.remove('has-active'); });
+  var btn = bcEl('tabBtn-bc'); if (btn) btn.classList.add('active');
+  var p = bcEl('bcPanel');
+  if (p) { p.style.display = 'block'; bcRender(); }
+  if (typeof updatePageTitleBar === 'function') updatePageTitleBar();
+};
+
+// Başka bir sekmeye tıklanınca bu panel gizlenir
+document.addEventListener('click', function(e) {
+  var t = e.target && e.target.closest ? e.target.closest('.tab-btn, .tab-machine-child') : null;
+  if (t && t.id !== 'tabBtn-bc') bcSwitchAway();
+}, true);
+
+// buildUI sonrası paneli ve sekmeyi yeniden kur
+var _bcOBU = window.buildUI;
+if (typeof _bcOBU === 'function') {
+  window.buildUI = function() {
+    var r = _bcOBU.apply(this, arguments);
+    bcCreatePanel();
+    bcAddTab();
+    return r;
+  };
+}
+setTimeout(function() { bcCreatePanel(); bcAddTab(); }, 300);
+
+window.addEventListener('firebaseReady', function() { bcStartListen(); if (bcDirty) bcFlush(); });
+if (window._db) bcStartListen();
+
+})();
+</script>
 </body>
 </html>
