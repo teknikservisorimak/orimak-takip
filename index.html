@@ -5750,6 +5750,30 @@ function openRowEdit(si, ri) {
   document.getElementById('re_olcu').value    = r['4'] || '';
   document.getElementById('re_adet').value    = r['5'] || '';
   document.getElementById('re_makine').value  = r._makine || r.makine || '';
+  // Grup seçimi — satırı başka gruba taşımak için
+  const reGrup = document.getElementById('re_grup');
+  const reGrupWrap = document.getElementById('re_grup_wrap');
+  if (reGrup && reGrupWrap) {
+    const sh = SHEETS[si];
+    const ozel = sh && (sh.type === 'siparis' || sh.type === 'teslim' || sh.type === 'satis');
+    reGrupWrap.style.display = ozel ? 'none' : '';
+    const mevcut = satirGrubu(si, ri);
+    reGrup.innerHTML = '';
+    const bos = document.createElement('option');
+    bos.value = ''; bos.textContent = '— Grupsuz —';
+    reGrup.appendChild(bos);
+    getGroups(si).forEach(g => {
+      const o = document.createElement('option');
+      o.value = g; o.textContent = '▸ ' + g;
+      reGrup.appendChild(o);
+    });
+    const yeni = document.createElement('option');
+    yeni.value = '__new__'; yeni.textContent = '➕ Yeni grup oluştur…';
+    reGrup.appendChild(yeni);
+    reGrup.value = mevcut;
+    reGrup.dataset.ilk = mevcut;
+    reGrupDegisti();
+  }
   const reYetkili = document.getElementById('re_yetkili');
   reYetkili.value = r._yetkili || r.yetkili || '';
   const roleCheck = window._currentRole || 'viewer';
@@ -5863,6 +5887,18 @@ async function saveRowEdit() {
   r._terminTarihi  = fromISODate(document.getElementById('re_termin').value);
   r._teslimTarihi  = fromISODate(document.getElementById('re_teslim').value);
   r._sipDurumu     = document.getElementById('re_sipDurumu').value;
+  // Grup değiştiyse satırı yeni grubun sonuna taşı
+  const reGrup = document.getElementById('re_grup');
+  const reGrupWrap = document.getElementById('re_grup_wrap');
+  if (reGrup && reGrupWrap && reGrupWrap.style.display !== 'none') {
+    let hedef = reGrup.value;
+    if (hedef === '__new__') {
+      const yeniAd = (document.getElementById('re_yeniGrup').value || '').trim();
+      if (!yeniAd) { alert('Yeni grup adını yazın.'); document.getElementById('re_yeniGrup').focus(); return; }
+      hedef = grupOlustur(si, yeniAd);
+    }
+    if (hedef !== (reGrup.dataset.ilk || '')) satiriGrubaTasi(si, r, hedef);
+  }
   await apiUpdate(si, ri, 0, '');
   rebuildTable(si);
   updateStats(si);
@@ -6297,6 +6333,11 @@ function showAdminMsg(text, type) {
         <label>Malzeme Adı</label>
         <input type="text" id="re_ad" placeholder="Malzeme adı"/>
       </div>
+      <div class="rowedit-field full" id="re_grup_wrap">
+        <label>Grup</label>
+        <select id="re_grup" onchange="reGrupDegisti()"></select>
+        <input type="text" id="re_yeniGrup" placeholder="Yeni grup adı" style="display:none;margin-top:6px;"/>
+      </div>
       <div class="rowedit-field">
         <label>Malzeme Kodu</label>
         <input type="text" id="re_kod" placeholder="Kod"/>
@@ -6558,10 +6599,11 @@ function showAdminMsg(text, type) {
       </div>
       <div class="form-group full">
         <label class="form-label">Grup (Nereye eklensin?)</label>
-        <select class="form-select" id="fGroup">
+        <select class="form-select" id="fGroup" onchange="fGroupDegisti()">
           <option value="__end__">— Sayfanın En Sonuna —</option>
         </select>
-        <span class="modal-note">Seçilen grubun sonuna eklenir</span>
+        <input class="form-input" id="fNewGroup" placeholder="Yeni grup adı (örn. GÖVDE PARÇALARI)" style="display:none;margin-top:6px;">
+        <span class="modal-note">Seçilen grubun sonuna eklenir. Yeni grup sayfanın sonuna açılır.</span>
       </div>
       <div class="form-group">
         <label class="form-label">Malzeme Kodu</label>
@@ -11637,7 +11679,73 @@ function populateGroups(si) {
     o.value = g; o.textContent = '▸ ' + g + ' grubunun sonuna';
     sel.appendChild(o);
   });
+  const yeni = document.createElement('option');
+  yeni.value = '__new__'; yeni.textContent = '➕ Yeni grup oluştur…';
+  sel.appendChild(yeni);
+  fGroupDegisti();
 }
+
+function fGroupDegisti() {
+  const sel = document.getElementById('fGroup');
+  const inp = document.getElementById('fNewGroup');
+  if (!sel || !inp) return;
+  const yeni = sel.value === '__new__';
+  inp.style.display = yeni ? '' : 'none';
+  if (yeni) { inp.value = ''; inp.focus(); }
+}
+window.fGroupDegisti = fGroupDegisti;
+
+// ── GRUP YARDIMCILARI ──
+// Bir satırın bağlı olduğu grubu döndürür (yukarıdaki en yakın grup başlığı), yoksa ''
+function satirGrubu(si, ri) {
+  const rows = state[si].rows;
+  for (let i = ri - 1; i >= 0; i--) { if (rows[i]._group) return rows[i]['2'] || ''; }
+  return '';
+}
+// Grup yoksa sayfanın sonuna yeni grup başlığı ekler; grup adını döndürür
+function grupOlustur(si, ad) {
+  ad = (ad || '').trim().toLocaleUpperCase('tr-TR');
+  if (!ad) return '';
+  const varMi = state[si].rows.some(r => r._group && String(r['2'] || '').trim().toLocaleUpperCase('tr-TR') === ad);
+  if (!varMi) {
+    state[si].rows.push({ '2': ad, _group: true, _rowNo: null, _yetkili: '', _yetkiliKisi: '', _gelis: '', _gelenAdet: '', _makine: '', _sipDurumu: '' });
+  }
+  return state[si].rows.find(r => r._group && String(r['2'] || '').trim().toLocaleUpperCase('tr-TR') === ad)['2'];
+}
+// Satırı (nesne olarak) hedef grubun sonuna taşır. hedef '' ise ilk grubun üstüne (grupsuz alana)
+function satiriGrubaTasi(si, row, hedef) {
+  const rows = state[si].rows;
+  const eski = rows.indexOf(row);
+  if (eski >= 0) rows.splice(eski, 1);
+  let insertIdx;
+  if (!hedef) {
+    insertIdx = rows.findIndex(r => r._group);
+    if (insertIdx < 0) insertIdx = rows.length;
+  } else {
+    insertIdx = rows.length;
+    let inGroup = false;
+    for (let i = 0; i < rows.length; i++) {
+      if (rows[i]._group && rows[i]['2'] === hedef) { inGroup = true; insertIdx = i + 1; continue; }
+      if (inGroup) {
+        if (rows[i]._group) { insertIdx = i; break; }
+        insertIdx = i + 1;
+      }
+    }
+  }
+  rows.splice(insertIdx, 0, row);
+  let no = 0;
+  rows.forEach(r => { if (!r._group && (r['3'] || r['2'])) { no++; if (!r['1']) r._rowNo = no; } });
+}
+
+function reGrupDegisti() {
+  const sel = document.getElementById('re_grup');
+  const inp = document.getElementById('re_yeniGrup');
+  if (!sel || !inp) return;
+  const yeni = sel.value === '__new__';
+  inp.style.display = yeni ? '' : 'none';
+  if (yeni) { inp.value = ''; inp.focus(); }
+}
+window.reGrupDegisti = reGrupDegisti;
 
 function closeModal() { document.getElementById('modalOverlay').classList.remove('open'); }
 function closeModalOutside(e) { if (e.target === document.getElementById('modalOverlay')) closeModal(); }
@@ -11649,8 +11757,14 @@ async function addRow() {
     alert('Bu sayfaya satır eklenemez. Lütfen malzeme listesi sayfalarından birini seçin.');
     return;
   }
-  const group = document.getElementById('fGroup').value;
+  let group = document.getElementById('fGroup').value;
   const name = document.getElementById('fName').value.trim();
+  if (group === '__new__') {
+    const yeniAd = (document.getElementById('fNewGroup').value || '').trim();
+    if (!yeniAd) { alert('Yeni grup adını yazın.'); document.getElementById('fNewGroup').focus(); return; }
+    if (!name) { alert('Malzeme adı zorunludur!'); document.getElementById('fName').focus(); return; }
+    group = grupOlustur(si, yeniAd);
+  }
   const code = document.getElementById('fCode').value.trim();
   const olcu = document.getElementById('fOlcu').value.trim();
   const adet = document.getElementById('fAdet').value.trim();
