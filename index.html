@@ -23263,5 +23263,155 @@ if (window._db) bcStartListen();
   }, { capture: true, passive: true });
 })();
 </script>
+<script>
+// ══════════════════════════════════════════════════════════════
+//  SERVİS TAKİP — YAZARKEN ÖNERİ (otomatik tamamlama)
+//  Fatura Detayları > Ürün Adı yazılırken daha önce girilmiş ürün adları
+//  benzerliğe göre listelenir. Ayrı veri tutulmaz: öneriler zaten yüklü
+//  olan kayıtlardan anlık hesaplanır. Türkçe karaktersiz yazım da eşleşir
+//  (ör. "rulman celik" → "Rulman Çelik").
+// ══════════════════════════════════════════════════════════════
+(function(){
+  // Hangi sayfada hangi sütunlar öneri alsın
+  var ONERI_ALANLARI = { 'FaturaDetaylari.html': ['Ürün Adı'] };
+  var EN_FAZLA = 8;
+
+  function norm(s){
+    return String(s == null ? '' : s).toLocaleLowerCase('tr-TR')
+      .replace(/ı/g,'i').replace(/ş/g,'s').replace(/ç/g,'c').replace(/ğ/g,'g').replace(/ö/g,'o').replace(/ü/g,'u')
+      .replace(/\s+/g,' ').trim();
+  }
+  function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+  // Bir alanın id'sinden (stF_3) sayfa/sütun bilgisini çıkar; öneri alanı değilse null
+  function alanBilgisi(el){
+    if (!el || el.tagName !== 'INPUT' || !/^stF_\d+$/.test(el.id || '')) return null;
+    if (typeof ST_PAGES === 'undefined' || typeof ST_DATA === 'undefined' || typeof stActiveIdx === 'undefined') return null;
+    var pg = ST_PAGES[stActiveIdx]; if (!pg) return null;
+    var sutunlar = ONERI_ALANLARI[pg[0]]; if (!sutunlar) return null;
+    var info = ST_DATA[pg[0]]; if (!info || !info.headers) return null;
+    var ci = parseInt(el.id.slice(4), 10);
+    if (sutunlar.indexOf(info.headers[ci]) < 0) return null;
+    return { info: info, ci: ci };
+  }
+
+  // Kayıtlardaki benzersiz değerler: kullanım sayısı + en son kullanım sırası
+  function adaylar(info, ci){
+    var harita = {};
+    (info.data || []).forEach(function(r, i){
+      var v = String((r && r[ci]) || '').trim(); if (!v) return;
+      var k = norm(v);
+      var a = harita[k] || (harita[k] = { deger: v, n: 0, son: 0 });
+      a.n++; a.son = i; a.deger = v; // en son yazılış biçimi gösterilsin
+    });
+    return Object.keys(harita).map(function(k){ var a = harita[k]; a.k = k; return a; });
+  }
+
+  // Benzerlik puanı (küçük = daha iyi); eşleşmezse -1
+  function puan(k, q){
+    if (!q) return 5;
+    if (k === q) return -1; // birebir aynıysa öneriye gerek yok
+    if (k.indexOf(q) === 0) return 0;
+    var kelimeler = k.split(' ');
+    if (kelimeler.some(function(w){ return w.indexOf(q) === 0; })) return 1;
+    if (k.indexOf(q) >= 0) return 2;
+    var qk = q.split(' ').filter(Boolean);
+    if (qk.length > 1 && qk.every(function(p){ return kelimeler.some(function(w){ return w.indexOf(p) === 0; }); })) return 2.5;
+    if (qk.every(function(p){ return k.indexOf(p) >= 0; })) return 3;
+    // harfler sırayla geçiyor mu (ör. "rlmn" → "rulman")
+    var j = 0, qs = q.replace(/ /g,'');
+    for (var i = 0; i < k.length && j < qs.length; i++) if (k[i] === qs[j]) j++;
+    if (j === qs.length && qs.length >= 3) return 4;
+    return -1;
+  }
+
+  var kutu = null, aktifEl = null, liste = [], secili = -1;
+
+  function kapat(){
+    if (kutu) kutu.style.display = 'none';
+    liste = []; secili = -1; aktifEl = null;
+  }
+
+  function goster(el){
+    var b = alanBilgisi(el);
+    if (!b) { kapat(); return; }
+    var q = norm(el.value);
+    if (q.length < 1) { kapat(); return; }
+    var sonuc = adaylar(b.info, b.ci)
+      .map(function(a){ a.p = puan(a.k, q); return a; })
+      .filter(function(a){ return a.p >= 0; })
+      .sort(function(x, y){ return (x.p - y.p) || (y.n - x.n) || (y.son - x.son); })
+      .slice(0, EN_FAZLA);
+    if (!sonuc.length) { kapat(); return; }
+
+    if (!kutu) {
+      kutu = document.createElement('div');
+      kutu.className = 'st-oneri';
+      // mousedown'u engelle: tıklayınca kutu odağı kaybetmesin (telefonda da)
+      kutu.addEventListener('mousedown', function(e){ e.preventDefault(); });
+      kutu.addEventListener('click', function(e){
+        var o = e.target.closest('[data-i]'); if (o) sec(parseInt(o.getAttribute('data-i'), 10));
+      });
+    }
+    var ana = el.parentElement;
+    if (getComputedStyle(ana).position === 'static') ana.style.position = 'relative';
+    if (kutu.parentElement !== ana) ana.appendChild(kutu);
+
+    aktifEl = el; liste = sonuc; secili = -1;
+    var qHam = el.value.trim();
+    kutu.innerHTML = sonuc.map(function(a, i){
+      // Yazılan kısmı vurgula (Türkçe karakter farkı gözetmeden)
+      var d = a.deger, nd = norm(d), qi = nd.indexOf(q), html;
+      if (qi >= 0 && nd.length === d.length) html = esc(d.slice(0, qi)) + '<b>' + esc(d.slice(qi, qi + q.length)) + '</b>' + esc(d.slice(qi + q.length));
+      else html = esc(d);
+      return '<div class="st-oneri-oge" data-i="' + i + '"><span>' + html + '</span>' +
+             (a.n > 1 ? '<small>' + a.n + '×</small>' : '') + '</div>';
+    }).join('');
+    kutu.style.display = 'block';
+  }
+
+  function vurgula(){
+    if (!kutu) return;
+    Array.prototype.forEach.call(kutu.children, function(c, i){ c.classList.toggle('secili', i === secili); });
+    var s = kutu.children[secili]; if (s && s.scrollIntoView) s.scrollIntoView({ block: 'nearest' });
+  }
+
+  function sec(i){
+    var a = liste[i], el = aktifEl;
+    if (!a || !el) return;
+    el.value = a.deger;
+    kapat();
+    // Formun kendi hesaplamaları (stUpdateDetayCalc vb.) çalışsın
+    try { el.dispatchEvent(new Event('input', { bubbles: true })); } catch(e) {}
+    kapat();
+    el.focus();
+  }
+
+  document.addEventListener('input', function(e){
+    if (alanBilgisi(e.target)) goster(e.target);
+  }, true);
+  document.addEventListener('focusout', function(e){
+    if (e.target === aktifEl) setTimeout(function(){ if (document.activeElement !== aktifEl) kapat(); }, 120);
+  }, true);
+  document.addEventListener('keydown', function(e){
+    if (!aktifEl || e.target !== aktifEl || !kutu || kutu.style.display === 'none') return;
+    if (e.key === 'ArrowDown') { secili = Math.min(liste.length - 1, secili + 1); vurgula(); e.preventDefault(); }
+    else if (e.key === 'ArrowUp') { secili = Math.max(-1, secili - 1); vurgula(); e.preventDefault(); }
+    else if ((e.key === 'Enter' || e.key === 'Tab') && secili >= 0) { e.preventDefault(); sec(secili); }
+    else if (e.key === 'Escape') { kapat(); e.preventDefault(); }
+  }, true);
+
+  var st = document.createElement('style');
+  st.textContent =
+    '.st-oneri{position:absolute;left:0;right:0;top:100%;margin-top:3px;z-index:10060;background:#1b1b1b;border:1px solid rgba(245,166,35,.45);border-radius:6px;box-shadow:0 8px 24px rgba(0,0,0,.55);max-height:260px;overflow-y:auto;-webkit-overflow-scrolling:touch;min-width:220px;}' +
+    '.st-oneri-oge{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 11px;font-size:13px;color:#ddd;font-family:Barlow,sans-serif;cursor:pointer;border-bottom:1px solid #262626;}' +
+    '.st-oneri-oge:last-child{border-bottom:none;}' +
+    '.st-oneri-oge b{color:#F5A623;font-weight:700;}' +
+    '.st-oneri-oge small{color:#666;font-size:11px;flex:none;}' +
+    '.st-oneri-oge:hover,.st-oneri-oge.secili{background:rgba(245,166,35,.14);}' +
+    '@media (max-width:820px){.st-oneri-oge{padding:12px 12px;font-size:15px;}}';
+  document.head.appendChild(st);
+})();
+</script>
 </body>
 </html>
