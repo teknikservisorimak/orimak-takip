@@ -23243,5 +23243,25 @@ if (window._db) bcStartListen();
 
 })();
 </script>
+<script>
+// ══════════════════════════════════════════════════════════════
+//  FARE TEKERLEĞİ KORUMASI
+//  Sayı kutusuna (makine sayısı, adet vb.) yazıp imleç içindeyken sayfa
+//  tekerlekle kaydırılınca tarayıcı sayıyı artırıp azaltıyordu; kutudan
+//  çıkınca da bu yanlış değer kaydediliyordu. Tekerlek dönerken odaktaki
+//  sayı kutusu / açılır liste bırakılır: değer değişmez, sayfa normal kayar.
+// ══════════════════════════════════════════════════════════════
+(function(){
+  document.addEventListener('wheel', function(e){
+    var el = document.activeElement;
+    if (!el || !el.tagName) return;
+    var sayiKutusu = el.tagName === 'INPUT' && String(el.type).toLowerCase() === 'number';
+    var liste = el.tagName === 'SELECT';
+    if (!sayiKutusu && !liste) return;
+    if (e.target !== el && !(el.contains && el.contains(e.target))) return;
+    el.blur();
+  }, { capture: true, passive: true });
+})();
+</script>
 </body>
 </html>
