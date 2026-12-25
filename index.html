@@ -10954,7 +10954,8 @@ function switchTab(idx) {
   try { localStorage.setItem('orimak_lastPage', JSON.stringify({type:'sheet', idx:idx})); } catch(e){}
 
   // Normal tab-btn butonları
-  document.querySelectorAll('.tab-btn').forEach((b, i) => b.classList.toggle('active', i === idx));
+  // Butonu sıra numarasıyla değil kimliğiyle bul (makine sayfaları ayrı grupta, sıra kayıyor)
+  document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.id === 'tabBtn-' + idx));
   // Makine grubu alt butonları
   document.querySelectorAll('.tab-machine-child').forEach(b => {
     const isActive = parseInt(b.dataset.sheetIdx) === idx;
@@ -11619,8 +11620,10 @@ function rebuildTable(si) {
 
 function updateTabCount(si) {
   const cnt = state[si].rows.filter(r => !r._group && (r['3'] || r['2'])).length;
-  const tabs = document.querySelectorAll('.tab-btn');
-  if (tabs[si]) { const sp = tabs[si].querySelector('.tab-count'); if (sp) sp.textContent = cnt; }
+  // Sayfanın KENDİ butonunu kimliğiyle bul. Eskiden sıra numarasıyla (.tab-btn[si]) bulunuyordu;
+  // makine sayfaları ayrı grupta olduğu için sayı yanlış butona (ör. SATIŞ TAKİP) yazılıyordu.
+  const btn = document.getElementById('tabBtn-' + si);
+  if (btn) { const sp = btn.querySelector('.tab-count'); if (sp) sp.textContent = cnt; }
 }
 
 function updateStats(si) {
@@ -13559,6 +13562,9 @@ if (window._db) setTimeout(snLoad, 1500);
 var ST_DATA = {};
 var ST_PAGES = [["Servis Plan.html", "📋 Servis Plan"], ["Faturalar.html", "🧾 Faturalar"], ["FaturaDetaylari.html", "📄 Fatura Detayları"], ["Genel Rapor.html", "📈 Genel Rapor"], ["Maliyet.html", "💸 Maliyet"], ["FiyatListesi.html", "💲 Fiyat Listesi"]];
 var stActiveIdx = 0;
+// Yazarken öneri (otomatik tamamlama) modülü bu bölümün dışında; güncel veriyi buradan okur.
+// Fonksiyon olduğu için ST_DATA sonradan yeniden atansa da her zaman güncel değeri verir.
+window._stOneriKaynak = function(){ return { pages: ST_PAGES, data: ST_DATA, idx: stActiveIdx }; };
 var stSearchQuery = '';
 // Arşivlenmiş (dondurulmuş) Genel Rapor aylık özeti — { "YYYY-MM": {malzeme,servis,yol,kdv,genel,faturaCount} }
 // Fatura Detayları arşivlenince o ayların toplamları burada KALICI kalır; Genel Rapor
@@ -23286,10 +23292,13 @@ if (window._db) bcStartListen();
   // Bir alanın id'sinden (stF_3) sayfa/sütun bilgisini çıkar; öneri alanı değilse null
   function alanBilgisi(el){
     if (!el || el.tagName !== 'INPUT' || !/^stF_\d+$/.test(el.id || '')) return null;
-    if (typeof ST_PAGES === 'undefined' || typeof ST_DATA === 'undefined' || typeof stActiveIdx === 'undefined') return null;
-    var pg = ST_PAGES[stActiveIdx]; if (!pg) return null;
+    // Servis Takip verileri kendi kapalı bölümünde; oradan açılan okuma fonksiyonuyla alınır
+    if (typeof window._stOneriKaynak !== 'function') return null;
+    var kaynak = window._stOneriKaynak();
+    if (!kaynak || !kaynak.pages || !kaynak.data) return null;
+    var pg = kaynak.pages[kaynak.idx]; if (!pg) return null;
     var sutunlar = ONERI_ALANLARI[pg[0]]; if (!sutunlar) return null;
-    var info = ST_DATA[pg[0]]; if (!info || !info.headers) return null;
+    var info = kaynak.data[pg[0]]; if (!info || !info.headers) return null;
     var ci = parseInt(el.id.slice(4), 10);
     if (sutunlar.indexOf(info.headers[ci]) < 0) return null;
     return { info: info, ci: ci };
