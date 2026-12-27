@@ -13628,6 +13628,7 @@ function stRender() {
       '<button class="st-form-btn" onclick="window.openPartsQuoteForm()" style="background:rgba(90,160,255,.12);color:#5aa0ff;border:1px solid rgba(90,160,255,.3);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">💰 Parts Quote Form</button>'+
       '<button onclick="window.openInvoiceModal()" style="background:rgba(127,218,158,.1);color:#7fda9e;border:1px solid rgba(127,218,158,.35);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">📄 Invoice / Packing</button>'+
       '<button onclick="window.stFaturaRaporuAc()" title="Tarih aralığına göre faturaları ve detaylarını göster" style="background:rgba(192,132,252,.1);color:#c49ef5;border:1px solid rgba(192,132,252,.35);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;">🧾 FATURA RAPORU</button>'+
+      ((typeof window.stAltGorur !== 'function' || window.stAltGorur('Genel Rapor.html')) ? '<button onclick="window.stYillikRaporAc()" title="Seçilen yılın firma, ay ve kategori bazında grafikli raporu" style="background:#F5A623;color:#1A1A1A;border:1px solid #F5A623;border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;">📊 YILLIK RAPOR</button>' : '')+
       '<button onclick="window.stExportJSON()" title="Tüm Servis Takip verisini (tüm sayfalar) JSON dosyası olarak bilgisayara indir" style="background:rgba(245,166,35,.1);color:var(--orange);border:1px solid rgba(245,166,35,.35);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">💾 Yedek Al</button>'+
       '<button onclick="window.stImportJSON()" title="Daha önce indirdiğin JSON yedeğini geri yükle" style="background:rgba(150,150,150,.1);color:#aaa;border:1px solid rgba(150,150,150,.3);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">📂 Geri Yükle</button>'+
       '<button onclick="window.stForceCloudLoad()" title="Firebase\'deki güncel veriyi zorla bu cihaza yükle (yereldeki gönderilmemiş değişiklikleri ezer)" style="background:rgba(90,160,255,.1);color:#5aa0ff;border:1px solid rgba(90,160,255,.3);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">☁️ Buluttan Yükle</button>'+
@@ -15063,6 +15064,477 @@ window.stOpenAnalizPDF = function(ay){
 
 
 window.stRenderContent = stRenderContent; // inline onblur/onclick handlers global scope erişimi
+// ══════════════════════════════════════════════════════════════════
+// YILLIK RAPOR — Fatura Detayları + arşiv + Maliyet'ten kurumsal yıl raporu
+// Yalnızca OKUR; hiçbir kaydı değiştirmez, buluta bir şey yazmaz.
+//   stYilKaynak()  → canlı + arşiv satırlarını tek listede toplar
+//   stYilVeri()    → seçilen yılın bütün toplamlarını hesaplar
+//   stYilHtml()    → hesaplanan veriyi A4 rapora çevirir
+// ══════════════════════════════════════════════════════════════════
+var ST_YR_KAT = [
+  { k:'malzeme', kat:'MALZEME',       ad:'Malzeme',       renk:'#E08A00' },
+  { k:'servis',  kat:'SERVİS BEDELİ', ad:'Servis bedeli', renk:'#1F5FA8' },
+  { k:'yol',     kat:'YOL',           ad:'Yol',           renk:'#5B9E3A' }
+];
+var ST_YR_AYKISA = ['Oca','Şub','Mar','Nis','May','Haz','Tem','Ağu','Eyl','Eki','Kas','Ara'];
+
+// Aynı firmanın büyük/küçük harf, boşluk, nokta ve Türkçe harf farkıyla yazılmış
+// halleri tek firma sayılır. Unvanı farklı olanlar (LTD / A.Ş.) BİRLEŞTİRİLMEZ.
+function stYilFirmaAnahtar(ad){
+  return String(ad||'').toLocaleUpperCase('tr-TR')
+    .replace(/İ/g,'I').replace(/Ş/g,'S').replace(/Ğ/g,'G').replace(/Ü/g,'U').replace(/Ö/g,'O').replace(/Ç/g,'C')
+    .replace(/[^A-Z0-9]+/g,'');
+}
+// Unvan ekleri atılmış hali: yalnızca "aynı firma olabilir" uyarısı için
+function stYilFirmaKok(ad){
+  var s = ' ' + String(ad||'').toLocaleUpperCase('tr-TR')
+    .replace(/İ/g,'I').replace(/Ş/g,'S').replace(/Ğ/g,'G').replace(/Ü/g,'U').replace(/Ö/g,'O').replace(/Ç/g,'C')
+    .replace(/A\s*\.\s*S\s*\.?/g,' AS ').replace(/[^A-Z0-9]+/g,' ') + ' ';
+  return s.replace(/ (?=(SANAYI|SAN|TICARET|TIC|LIMITED|LTD|SIRKETI|STI|ANONIM|AS|VE) )/g,'  ')
+          .replace(/ (SANAYI|SAN|TICARET|TIC|LIMITED|LTD|SIRKETI|STI|ANONIM|AS|VE)(?= )/g,' ').replace(/\s+/g,'');
+}
+
+// Canlı liste + bulut arşivi. Arşivde olup canlıda birebir duran satır iki kez sayılmaz.
+function stYilKaynak(){
+  var adlar = ['FaturaDetaylari.html','Faturalar.html','Servis Plan.html'];
+  var out = { arsivHata:false, tablo:{} };
+  return Promise.all(adlar.map(function(fn){
+    var canli = ST_DATA[fn] || {headers:[],data:[]};
+    out.tablo[fn] = { canli:canli, arsiv:{headers:[],rows:[]} };
+    // Arşiv okuyucu 'firebaseReady' bloğunda tanımlı; oradan window._stArsivOku ile açılır
+    if (!window._stArsivOku || !window._db || !window._fsGetDoc || !window._fsDoc) { out.arsivHata = true; return null; }
+    var bekle = new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('zaman aşımı')); }, 20000); });
+    return Promise.race([window._stArsivOku(fn), bekle]).then(function(a){
+      var set = {}; (canli.data||[]).forEach(function(r){ set[JSON.stringify(r)] = 1; });
+      out.tablo[fn].arsiv = { headers:(a && a.headers && a.headers.length) ? a.headers : (canli.headers||[]),
+        rows:((a && a.rows)||[]).filter(function(r){ return !set[JSON.stringify(r)]; }) };
+    }).catch(function(e){ console.warn('Yıllık rapor: arşiv okunamadı', fn, e); out.arsivHata = true; });
+  })).then(function(){ return out; });
+}
+
+// Tablonun canlı ve arşiv satırlarını dolaş; fn(satır, sütunBul, arşivMi)
+function stYilGez(kaynak, fname, fn){
+  var t = kaynak.tablo[fname]; if (!t) return;
+  [[t.canli.headers||[], t.canli.data||[], false],[t.arsiv.headers||[], t.arsiv.rows||[], true]].forEach(function(p){
+    var h = p[0];
+    p[1].forEach(function(r){ if (r) fn(r, h, p[2]); });
+  });
+}
+
+// Bütün yılların ham kayıtları (yıl seçimi değişince tekrar okunmaz)
+function stYilHazirla(kaynak){
+  var firma = {}, tarih = {}, fatAy = {};
+  // Önce Servis Plan, sonra Faturalar (Faturalar daha yetkili). Canlı kayıt arşivden önce gelir.
+  ['Faturalar.html','Servis Plan.html'].forEach(function(fn){
+    stYilGez(kaynak, fn, function(r, h){
+      var ni = stFnoColIdx(h), fi = stFirmaColIdx(h);
+      if (ni < 0) return;
+      var no = stFnoNorm(r[ni]); if (!no) return;
+      if (fi >= 0) { var ad = String(r[fi]||'').trim(); if (ad && !firma[no]) firma[no] = ad; }
+      if (fn === 'Faturalar.html') {
+        var ti = h.indexOf('Fatura Tarihi'), t = ti >= 0 ? String(r[ti]||'').trim() : '';
+        if (t && !tarih[no]) tarih[no] = t;
+        if (!fatAy[no]) { var ai = h.indexOf('Ay'), ay = ai >= 0 ? String(r[ai]||'').trim() : ''; if (!/^\d{4}-\d{2}$/.test(ay)) ay = stMonthOf(t); if (ay) fatAy[no] = { ay:ay, no:String(r[ni]).trim() }; }
+      }
+    });
+  });
+  var kalem = [], aysiz = { adet:0, tutar:0 }, arsivAy = {};
+  stYilGez(kaynak, 'FaturaDetaylari.html', function(r, h, arsiv){
+    var al = function(ad){ var i = h.indexOf(ad); return i >= 0 ? r[i] : ''; };
+    var ay = String(al('Ay')||'').trim();
+    var gen = stParseTRYNum(al('Genel Toplam (TL)')), ara = stParseTRYNum(al('Ara Toplam (TL)')), kdv = stParseTRYNum(al('KDV (TL)'));
+    if (!/^\d{4}-\d{2}$/.test(ay) || ay.indexOf('1899') === 0) { if (gen || ara) { aysiz.adet++; aysiz.tutar += gen; } return; }
+    if (arsiv) arsivAy[ay] = true;
+    var kat = String(al('Kategori')||'').trim(), k = 'diger';
+    ST_YR_KAT.forEach(function(x){ if (x.kat === kat) k = x.k; });
+    var noHam = String(al('Fatura No')||'').trim();
+    kalem.push({ ay:ay, no:stFnoNorm(noHam), noHam:noHam, k:k, urun:String(al('Ürün Adı')||'').trim(),
+                 miktar:stParseTRYNum(al('Miktar')), birim:String(al('Birim')||'').trim(), ara:ara, kdv:kdv, gen:gen });
+  });
+  // Gider
+  var gider = [], mi = ST_DATA['Maliyet.html'] || {headers:[],data:[]}, mh = mi.headers||[];
+  var gA = mh.indexOf('Ay'), gT = mh.indexOf('Tutar (TL)'), gR = mh.indexOf('Gider Türü');
+  (mi.data||[]).forEach(function(r){
+    var ay = String(r[gA]||'').trim(); if (!/^\d{4}-\d{2}$/.test(ay)) return;
+    gider.push({ ay:ay, tur:String(r[gR]||'').trim() || 'Diğer', tutar:stParseTRYNum(r[gT]) });
+  });
+  // Arşivi okunamayan / arşivde satırı bulunmayan dondurulmuş aylar: yalnızca toplamı bilinir
+  var donmus = {};
+  Object.keys(_stFrozenGR||{}).forEach(function(ay){
+    var f = _stFrozenGR[ay]; if (!f || !/^\d{4}-\d{2}$/.test(ay)) return;
+    if (!arsivAy[ay] && (+f.genel || 0)) donmus[ay] = f;
+  });
+  var yillar = {};
+  kalem.forEach(function(x){ yillar[x.ay.slice(0,4)] = 1; });
+  Object.keys(donmus).forEach(function(a){ yillar[a.slice(0,4)] = 1; });
+  var tumAylar = kalem.map(function(x){ return x.ay; }).concat(Object.keys(donmus)).sort();
+  return { kalem:kalem, gider:gider, firma:firma, tarih:tarih, fatAy:fatAy, donmus:donmus, aysiz:aysiz,
+           arsivHata:kaynak.arsivHata, arsivAy:arsivAy, yillar:Object.keys(yillar).sort().reverse(), ilkAy:tumAylar[0]||'' };
+}
+
+function stYilBos(){ return { malzeme:0, servis:0, yol:0, diger:0, ara:0, kdv:0, gen:0, gider:0, adet:0 }; }
+
+function stYilVeri(H, yil, simdi){
+  yil = String(yil); simdi = simdi || new Date();
+  var buYil = String(simdi.getFullYear()) === yil;
+  var sonAy = buYil ? simdi.getMonth() + 1 : 12;   // önceki yılla aynı dönem karşılaştırılır
+  var onceki = String(+yil - 1);
+  var V = { yil:yil, onceki:onceki, buYil:buYil, sonAy:sonAy, aylar:[], oncekiAylar:[], top:stYilBos(), oncekiTop:stYilBos(),
+            firmalar:[], faturalar:[], urunler:[], giderTur:[], notlar:[], uyarilar:[], benzer:[] };
+  for (var i=0;i<12;i++){ V.aylar.push(stYilBos()); V.oncekiAylar.push(stYilBos()); }
+  var fat = {}, urun = {}, ayFat = {};
+  H.kalem.forEach(function(x){
+    var y = x.ay.slice(0,4), m = +x.ay.slice(5) - 1;
+    if (m < 0 || m > 11 || (y !== yil && y !== onceki)) return;
+    var A = (y === yil ? V.aylar : V.oncekiAylar)[m];
+    A[x.k] += x.ara; A.ara += x.ara; A.kdv += x.kdv; A.gen += x.gen;
+    if (x.no && !ayFat[x.ay+'|'+x.no]) { ayFat[x.ay+'|'+x.no] = 1; A.adet++; }
+    if (y !== yil) return;
+    if (x.no) {
+      var f = fat[x.no] || (fat[x.no] = { no:x.noHam, ay:x.ay, tarih:H.tarih[x.no]||'', firma:H.firma[x.no]||'', aylar:{}, t:stYilBos() });
+      f.t[x.k] += x.ara; f.t.ara += x.ara; f.t.kdv += x.kdv; f.t.gen += x.gen;
+      f.aylar[m] = (f.aylar[m]||0) + x.gen;
+    }
+    if (x.k === 'malzeme') {
+      var uk = stYilFirmaAnahtar(x.urun) || '-';
+      var u = urun[uk] || (urun[uk] = { ad:x.urun || '(Ürün adı yok)', miktar:0, birim:x.birim, karisik:false, tutar:0, fat:{} });
+      if (stYilFirmaAnahtar(u.birim) !== stYilFirmaAnahtar(x.birim)) u.karisik = true;
+      u.miktar += x.miktar; u.tutar += x.ara; if (x.no) u.fat[x.no] = 1;
+    }
+  });
+  // Ayrıntısı okunamayan dondurulmuş aylar yalnızca aylık toplamlara girer
+  var eksikAy = [];
+  Object.keys(H.donmus).sort().forEach(function(ay){
+    var y = ay.slice(0,4), m = +ay.slice(5) - 1; if ((y !== yil && y !== onceki) || m < 0 || m > 11) return;
+    var A = (y === yil ? V.aylar : V.oncekiAylar)[m], d = H.donmus[ay];
+    var mal=+d.malzeme||0, ser=+d.servis||0, yol=+d.yol||0, kdv=+d.kdv||0, gen=+d.genel||0;
+    A.malzeme += mal; A.servis += ser; A.yol += yol; A.kdv += kdv; A.gen += gen;
+    A.ara += gen - kdv; A.diger += (gen - kdv) - (mal + ser + yol); A.adet += +d.faturaCount||0;
+    if (y === yil) eksikAy.push(ay);
+  });
+  H.gider.forEach(function(g){
+    var y = g.ay.slice(0,4), m = +g.ay.slice(5) - 1; if (m < 0 || m > 11) return;
+    if (y === yil) V.aylar[m].gider += g.tutar; else if (y === onceki) V.oncekiAylar[m].gider += g.tutar;
+  });
+  var topla = function(hedef, a){ Object.keys(hedef).forEach(function(k){ hedef[k] += a[k]; }); };
+  V.aylar.forEach(function(a){ topla(V.top, a); });
+  V.oncekiAylar.forEach(function(a, i){ if (i < sonAy) topla(V.oncekiTop, a); });
+  if (Math.abs(V.top.diger) < 1) { V.top.diger = 0; V.aylar.forEach(function(a){ a.diger = 0; }); }
+  // Bir fatura iki aya yayılmışsa yılda bir kez sayılır
+  var donAdet = 0; eksikAy.forEach(function(a){ donAdet += +H.donmus[a].faturaCount||0; });
+  V.top.adet = Object.keys(fat).length + donAdet;
+
+  // Önceki yıl ancak ocaktan itibaren kaydı varsa karşılaştırılır (yarım yılla oran yanıltır)
+  V.karsilastir = V.oncekiTop.gen > 0 && !!H.ilkAy && H.ilkAy <= onceki + '-01';
+  if (V.oncekiTop.gen > 0 && !V.karsilastir) V.notlar.push(onceki + ' yılının kayıtları ' + stAyAdi(H.ilkAy) + ' ayında başladığı için önceki yılla karşılaştırma yapılmadı.');
+
+  // Firmalar
+  var fm = {}, firmasiz = 0;
+  Object.keys(fat).forEach(function(no){
+    var f = fat[no], ad = f.firma, k = ad ? stYilFirmaAnahtar(ad) || ad : '__yok';
+    if (!ad) firmasiz++;
+    f.firmaAnahtar = k;
+    var x = fm[k] || (fm[k] = { k:k, ad:'', adlar:{}, adet:0, t:stYilBos(), enBuyuk:0, aylar:[0,0,0,0,0,0,0,0,0,0,0,0] });
+    if (ad) x.adlar[ad] = (x.adlar[ad]||0) + 1;
+    x.adet++; topla(x.t, f.t); x.t.adet = x.adet; if (f.t.gen > x.enBuyuk) x.enBuyuk = f.t.gen;
+    Object.keys(f.aylar).forEach(function(m){ x.aylar[m] += f.aylar[m]; });
+    V.faturalar.push(f);
+  });
+  V.firmalar = Object.keys(fm).map(function(k){
+    var x = fm[k];
+    x.ad = k === '__yok' ? 'Firması bulunamayan faturalar'
+      : Object.keys(x.adlar).sort(function(a,b){ return x.adlar[b]-x.adlar[a] || b.length-a.length; })[0];
+    x.yok = k === '__yok';
+    return x;
+  }).sort(function(a,b){ return (a.yok-b.yok) || (b.t.gen - a.t.gen); });
+  V.faturalar.forEach(function(f){ f.firmaAd = fm[f.firmaAnahtar].ad; });
+  V.faturalar.sort(function(a,b){ return b.t.gen - a.t.gen; });
+  V.firmaAdet = V.firmalar.filter(function(x){ return !x.yok; }).length;
+  V.firmaToplam = V.firmalar.reduce(function(s,x){ return s + x.t.gen; }, 0);
+  V.urunler = Object.keys(urun).map(function(k){ var u = urun[k]; u.adet = Object.keys(u.fat).length; return u; }).sort(function(a,b){ return b.tutar-a.tutar; });
+  var gt = {}; H.gider.forEach(function(g){ if (g.ay.slice(0,4) === yil) gt[g.tur] = (gt[g.tur]||0) + g.tutar; });
+  V.giderTur = Object.keys(gt).map(function(t){ return { ad:t, tutar:gt[t] }; }).filter(function(x){ return x.tutar; }).sort(function(a,b){ return b.tutar-a.tutar; });
+
+  // Unvanı farklı ama kökü aynı firmalar: birleştirilmez, bildirilir
+  var kok = {};
+  V.firmalar.forEach(function(x){ if (x.yok) return; var k = stYilFirmaKok(x.ad); if (k) (kok[k] = kok[k] || []).push(x.ad); });
+  Object.keys(kok).forEach(function(k){ if (kok[k].length > 1) V.benzer.push(kok[k]); });
+
+  // Rapora güvenilsin diye eksikler açıkça yazılır
+  if (H.arsivHata) V.uyarilar.push('Bulut arşivi okunamadı. Arşivlenmiş aylar varsa firma, fatura ve malzeme listeleri eksik olabilir. İnternet bağlantısını kontrol edip raporu yeniden açın.');
+  if (eksikAy.length) V.uyarilar.push(eksikAy.map(stAyAdi).join(', ') + ' için yalnızca dondurulmuş aylık toplam bulundu; bu ayların faturaları firma, fatura ve malzeme listelerinde yer almaz.');
+  if (firmasiz) V.uyarilar.push(firmasiz + ' faturanın firması bulunamadı (Faturalar ve Servis Plan sayfalarında bu fatura numaralarının karşısında firma adı yok).');
+  if (H.aysiz.adet) V.uyarilar.push('Fatura Detayları\'nda ayı yazılmamış ' + H.aysiz.adet + ' satır (' + stFmtTRY(H.aysiz.tutar) + ') hiçbir yıla dahil edilemedi.');
+  var numarasiz = H.kalem.filter(function(x){ return !x.no && x.ay.slice(0,4) === yil; });
+  if (numarasiz.length) V.uyarilar.push('Fatura numarası yazılmamış ' + numarasiz.length + ' satır (' + stFmtTRY(numarasiz.reduce(function(s,x){ return s+x.gen; },0)) + ') toplamlara girdi, firma listelerine giremedi.');
+  var detaysiz = [], detayVar = {}; H.kalem.forEach(function(x){ if (x.no) detayVar[x.no] = 1; });
+  Object.keys(H.fatAy).forEach(function(no){ var a = H.fatAy[no]; if (a.ay.slice(0,4) === yil && !detayVar[no] && eksikAy.indexOf(a.ay) < 0) detaysiz.push(a.no); });
+  if (detaysiz.length) V.uyarilar.push('Faturalar sayfasında kayıtlı ' + detaysiz.length + ' faturanın Fatura Detayları girilmemiş, tutarları rapora girmedi: ' + detaysiz.slice(0,12).join(', ') + (detaysiz.length > 12 ? ' ve ' + (detaysiz.length-12) + ' fatura daha.' : '.'));
+  // Genel Rapor (canlı + dondurulmuş) ile aylık ciro karşılaştırması
+  var gr = {}, det = ST_DATA['FaturaDetaylari.html'] || {headers:[],data:[]}, dh = det.headers||[], dA = dh.indexOf('Ay'), dG = dh.indexOf('Genel Toplam (TL)');
+  (det.data||[]).forEach(function(r){ var a = String(r[dA]||'').trim(); if (a.slice(0,4) === yil) gr[a] = (gr[a]||0) + stParseTRYNum(r[dG]); });
+  Object.keys(_stFrozenGR||{}).forEach(function(a){ if (a.slice(0,4) === yil) gr[a] = (gr[a]||0) + (+(_stFrozenGR[a]||{}).genel||0); });
+  var fark = [];
+  V.aylar.forEach(function(a, i){ var ay = yil + '-' + String(i+1).padStart(2,'0'); if (Math.abs((gr[ay]||0) - a.gen) > 1) fark.push(stAyAdi(ay) + ' (rapor ' + stFmtTRY(a.gen) + ', Genel Rapor ' + stFmtTRY(gr[ay]||0) + ')'); });
+  if (fark.length) V.uyarilar.push('Şu ayların cirosu Genel Rapor sayfasıyla aynı değil: ' + fark.join('; ') + '. Genel Rapor\'daki «ÖZETİ ONAR» düğmesiyle kontrol edin.');
+  return V;
+}
+
+// ── Görünüm yardımcıları ──
+function stYilKisa(n){
+  var a = Math.abs(n), f = function(x, d){ return x.toLocaleString('tr-TR',{minimumFractionDigits:0,maximumFractionDigits:d}); };
+  if (a >= 999500) return f(n/1e6, a >= 1e7 ? 1 : 2) + ' Mn';
+  if (a >= 1000) return f(n/1e3, 0) + ' B';
+  return f(n, 0);
+}
+function stYilTam(n){ return (Number(n)||0).toLocaleString('tr-TR',{maximumFractionDigits:0}); }
+function stYilYuzde(a, b){ return b > 0 ? '%' + (a/b*100).toLocaleString('tr-TR',{minimumFractionDigits:1,maximumFractionDigits:1}) : '–'; }
+function stYilOlcek(max){
+  if (!(max > 0)) return { ust:1, adim:1 };
+  var ham = max/4, us = Math.pow(10, Math.floor(Math.log(ham)/Math.LN10)), k = ham/us;
+  var adim = (k <= 1 ? 1 : k <= 2 ? 2 : k <= 2.5 ? 2.5 : k <= 5 ? 5 : 10) * us;
+  return { ust:Math.ceil(max/adim - 1e-9)*adim, adim:adim };
+}
+function stYilEksen(o, W, sol, sag, ust, alt){
+  var s = '';
+  for (var v = 0; v <= o.ust + o.adim/2; v += o.adim){
+    var y = alt - v/o.ust*(alt-ust);
+    s += '<line x1="'+sol+'" x2="'+(W-sag)+'" y1="'+y.toFixed(1)+'" y2="'+y.toFixed(1)+'" stroke="'+(v===0?'#B9B4AA':'#ECE8E0')+'"/>'
+      + '<text x="'+(sol-8)+'" y="'+(y+3.5).toFixed(1)+'" text-anchor="end" class="ek">'+stYilKisa(v)+'</text>';
+  }
+  return s;
+}
+// Aylık yığılmış sütun: malzeme / servis / yol (KDV hariç)
+function stYilAylikGrafik(V, seriler){
+  var W=720, Hg=270, sol=52, sag=6, ust=24, alt=240, e=stEsc;
+  var o = stYilOlcek(Math.max.apply(null, V.aylar.map(function(a){ return seriler.reduce(function(s,k){ return s+Math.max(0,a[k.k]); },0); })));
+  var bant=(W-sol-sag)/12, s=stYilEksen(o,W,sol,sag,ust,alt);
+  V.aylar.forEach(function(a, i){
+    var x=sol+bant*i+(bant-24)/2, y=alt, dolu=seriler.filter(function(k){ return a[k.k] > 0; });
+    dolu.forEach(function(k, j){
+      var h=a[k.k]/o.ust*(alt-ust), son=j===dolu.length-1, bos=j>0?2:0, yk=Math.max(0.8, h-bos), y1=y-bos-yk, r=son?Math.min(4,yk):0;
+      s += '<path fill="'+k.renk+'" d="M'+x+' '+(y1+yk).toFixed(1)+'V'+(y1+r).toFixed(1)+(r?'q0 -'+r+' '+r+' -'+r:'')+'h'+(24-2*r)+(r?'q'+r+' 0 '+r+' '+r:'')+'V'+(y1+yk).toFixed(1)+'z"/>';
+      y -= Math.max(h, bos+0.8);
+    });
+    if (a.ara) s += '<text x="'+(x+12)+'" y="'+(y-6).toFixed(1)+'" text-anchor="middle" class="et">'+stYilKisa(a.ara)+'</text>';
+    s += '<text x="'+(x+12)+'" y="258" text-anchor="middle" class="ek">'+ST_YR_AYKISA[i]+'</text>';
+    var ip = stAyAdi(V.yil+'-'+String(i+1).padStart(2,'0'))+'\n'+seriler.map(function(k){ return k.ad+': '+stFmtTRY(a[k.k]); }).join('\n')+'\nToplam (KDV hariç): '+stFmtTRY(a.ara);
+    s += '<rect x="'+(sol+bant*i)+'" y="'+ust+'" width="'+bant+'" height="'+(alt-ust+22)+'" fill="transparent" data-ip="'+e(ip)+'"/>';
+  });
+  return '<svg viewBox="0 0 '+W+' '+Hg+'" role="img" aria-label="Aylık malzeme, servis ve yol tutarları">'+s+'</svg>';
+}
+// Bu yıl / önceki yıl aylık ciro çizgisi
+function stYilKarsiGrafik(V){
+  var W=720, Hg=230, sol=52, sag=52, ust=14, alt=200;
+  var o=stYilOlcek(Math.max.apply(null, V.aylar.concat(V.oncekiAylar).map(function(a){ return a.gen; })));
+  var s=stYilEksen(o,W,sol,sag,ust,alt), ad=(W-sol-sag)/11;
+  var X=function(i){ return sol+ad*i; }, Y=function(v){ return alt-Math.max(0,v)/o.ust*(alt-ust); };
+  [[V.oncekiAylar,'#8A857B',12],[V.aylar,'#E08A00',V.sonAy]].forEach(function(p){
+    var n=p[0].slice(0,p[2]);
+    s += '<path fill="none" stroke="'+p[1]+'" stroke-width="2" stroke-linejoin="round" stroke-linecap="round" d="'+n.map(function(a,i){ return (i?'L':'M')+X(i).toFixed(1)+' '+Y(a.gen).toFixed(1); }).join('')+'"/>';
+    n.forEach(function(a,i){ s += '<circle cx="'+X(i).toFixed(1)+'" cy="'+Y(a.gen).toFixed(1)+'" r="4" fill="'+p[1]+'" stroke="#fff" stroke-width="2"/>'; });
+  });
+  for (var i=0;i<12;i++){
+    s += '<text x="'+X(i).toFixed(1)+'" y="219" text-anchor="middle" class="ek">'+ST_YR_AYKISA[i]+'</text>'
+      + '<rect x="'+(X(i)-ad/2).toFixed(1)+'" y="'+ust+'" width="'+ad.toFixed(1)+'" height="'+(alt-ust+20)+'" fill="transparent" data-ip="'+stEsc(ST_AY_ISIM[String(i+1).padStart(2,'0')]+'\n'+V.yil+': '+stFmtTRY(V.aylar[i].gen)+'\n'+V.onceki+': '+stFmtTRY(V.oncekiAylar[i].gen))+'"/>';
+  }
+  return '<svg viewBox="0 0 '+W+' '+Hg+'" role="img" aria-label="Önceki yılla aylık ciro karşılaştırması">'+s+'</svg>';
+}
+function stYilCubuk(liste){   // [{ad, v, yazi, ip}]
+  var max = Math.max.apply(null, liste.map(function(x){ return x.v; }).concat([0])) || 1;
+  return '<div class="cb">'+liste.map(function(x, i){
+    return '<div class="cs" data-ip="'+stEsc(x.ip||'')+'"><span class="cn">'+(i+1)+'</span><span class="ca">'+stEsc(x.ad)+'</span><span class="ck"><i style="width:'+(Math.max(0,x.v)/max*78).toFixed(2)+'%"></i><b>'+x.yazi+'</b></span></div>';
+  }).join('')+'</div>';
+}
+function stYilLejant(l){ return '<div class="lj">'+l.map(function(k){ return '<span><i style="background:'+k.renk+'"></i>'+stEsc(k.ad)+'</span>'; }).join('')+'</div>'; }
+
+function stYilHtml(V, logo){
+  var e=stEsc, T=V.top, P=V.oncekiTop, tl=function(n){ return stYilTam(n)+' ₺'; };
+  var seriler = ST_YR_KAT.slice(); if (T.diger) seriler.push({ k:'diger', ad:'Diğer', renk:'#8A857B' });
+  var donem = V.buYil && V.sonAy < 12 ? 'Ocak – '+ST_AY_ISIM[String(V.sonAy).padStart(2,'0')]+' '+V.yil : 'Ocak – Aralık '+V.yil;
+  var hazir = new Date().toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'});
+  var delta = function(a, b){
+    if (!V.karsilastir || !(b > 0)) return '';
+    var d=(a-b)/b*100, y=d >= 0;
+    return '<div class="dl '+(y?'ar':'az')+'">'+(y?'▲':'▼')+' %'+Math.abs(d).toLocaleString('tr-TR',{minimumFractionDigits:1,maximumFractionDigits:1})+' <span>'+V.onceki+(V.sonAy<12?' aynı döneme':' yılına')+' göre</span></div>';
+  };
+  var kpi = function(ad, deger, alt){ return '<div class="kp"><div class="kl">'+ad+'</div><div class="kv">'+deger+'</div>'+(alt||'')+'</div>'; };
+  var baslik = function(t, a){ return '<h2>'+t+'</h2>'+(a?'<p class="ac">'+a+'</p>':''); };
+  var ayAd = function(i){ return ST_AY_ISIM[String(i+1).padStart(2,'0')]; };
+
+  var firmalar=V.firmalar.filter(function(x){ return !x.yok; });
+  var dolu=V.aylar.map(function(a,i){ return {i:i,a:a}; }).filter(function(x){ return x.a.gen > 0; });
+  var sirali=dolu.slice().sort(function(x,y){ return y.a.gen-x.a.gen; });
+  var enCok=firmalar.slice().sort(function(a,b){ return b.adet-a.adet || b.t.gen-a.t.gen; });
+  var buyuk=V.faturalar[0], ilk5=firmalar.slice(0,5).reduce(function(s,x){ return s+x.t.gen; },0);
+  var one=[];
+  if (firmalar[0]) one.push(['En yüksek ciro yapılan firma', e(firmalar[0].ad), tl(firmalar[0].t.gen)+' · '+firmalar[0].adet+' fatura · ciro payı '+stYilYuzde(firmalar[0].t.gen,T.gen)]);
+  if (enCok[0]) one.push(['En çok fatura kesilen firma', e(enCok[0].ad), enCok[0].adet+' fatura · '+tl(enCok[0].t.gen)]);
+  if (buyuk) one.push(['En yüksek tutarlı fatura', e(buyuk.firma?buyuk.firmaAd:'Firması bulunamadı'), tl(buyuk.t.gen)+' · No '+e(buyuk.no)+' · '+stAyAdi(buyuk.ay)]);
+  if (sirali[0]) one.push(['En yüksek ciro yapılan ay', ayAd(sirali[0].i), tl(sirali[0].a.gen)+' · '+sirali[0].a.adet+' fatura']);
+  if (sirali.length > 1) one.push(['En düşük ciro yapılan ay', ayAd(sirali[sirali.length-1].i), tl(sirali[sirali.length-1].a.gen)+' · '+sirali[sirali.length-1].a.adet+' fatura']);
+  if (V.urunler[0]) one.push(['En çok gelir getiren malzeme', e(V.urunler[0].ad), tl(V.urunler[0].tutar)+' (KDV hariç) · '+V.urunler[0].adet+' faturada']);
+  if (firmalar.length > 5) one.push(['İlk 5 firmanın payı', stYilYuzde(ilk5,T.gen), tl(ilk5)+' · toplam '+firmalar.length+' firma']);
+  if (dolu.length) one.push(['Aylık ortalama ciro', tl(T.gen/dolu.length), 'fatura kesilen '+dolu.length+' ayın ortalaması']);
+
+  var katTop=seriler.reduce(function(s,k){ return s+Math.max(0,T[k.k]); },0);
+  var parca='<div class="pb">'+seriler.filter(function(k){ return T[k.k] > 0; }).map(function(k){
+      var y=T[k.k]/katTop*100;
+      return '<div style="width:'+y.toFixed(2)+'%;background:'+k.renk+'" data-ip="'+e(k.ad+': '+stFmtTRY(T[k.k])+' ('+stYilYuzde(T[k.k],katTop)+')')+'">'+(y>=9?stYilYuzde(T[k.k],katTop):'')+'</div>';
+    }).join('')+'</div><div class="pl">'+seriler.map(function(k){
+      return '<div><i style="background:'+k.renk+'"></i><span>'+k.ad+'</span><b>'+tl(T[k.k])+'</b><em>'+stYilYuzde(T[k.k],katTop)+'</em></div>'; }).join('')+'</div>';
+
+  var h='<section><header class="kap"><div class="lg">'+(logo?'<img src="'+e(logo)+'" alt="ORİMAK">':'<b>ORİMAK</b>')+'</div><div class="kb"><div class="ku">Servis ve Satış Faturaları</div><h1>'+V.yil+' Yıllık Raporu</h1><div class="kd">'+donem+' &nbsp;·&nbsp; Hazırlanma: '+hazir+'</div></div></header>'
+    +'<div class="hero"><div><div class="kl">Toplam ciro (KDV dahil)</div><div class="hv">'+tl(T.gen)+'</div>'+delta(T.gen,P.gen)+'</div></div>'
+    +'<div class="ks">'
+      +kpi('Ciro (KDV hariç)', tl(T.ara), delta(T.ara,P.ara))
+      +kpi('Toplam KDV', tl(T.kdv))
+      +kpi('Kesilen fatura', stYilTam(T.adet)+' adet', delta(T.adet,P.adet))
+      +kpi('Fatura kesilen firma', stYilTam(V.firmaAdet))
+      +kpi('Ortalama fatura', tl(T.adet?T.gen/T.adet:0))
+    +'</div>'
+    +baslik('Gelirin dağılımı','Malzeme, servis bedeli ve yol tutarları, KDV hariç')+parca
+    +baslik('Yılın öne çıkanları')+'<div class="on">'+one.map(function(x){ return '<div><div class="kl">'+x[0]+'</div><div class="ov">'+x[1]+'</div><div class="oa">'+x[2]+'</div></div>'; }).join('')+'</div></section>';
+
+  // Aylık
+  var satir=function(ad, a, sinif){
+    return '<tr'+(sinif?' class="'+sinif+'"':'')+'><td>'+ad+'</td>'+seriler.map(function(k){ return '<td>'+stYilTam(a[k.k])+'</td>'; }).join('')+'<td>'+stYilTam(a.ara)+'</td><td>'+stYilTam(a.kdv)+'</td><td class="g">'+stYilTam(a.gen)+'</td><td>'+stYilYuzde(a.gen,T.gen)+'</td><td>'+a.adet+'</td></tr>';
+  };
+  var aySatir=''; V.aylar.forEach(function(a,i){
+    aySatir += satir(ayAd(i), a);
+    if (i%3===2){ var c=stYilBos(); [i-2,i-1,i].forEach(function(j){ Object.keys(c).forEach(function(k){ c[k]+=V.aylar[j][k]; }); }); aySatir += satir(((i+1)/3)+'. çeyrek', c, 'cy'); }
+  });
+  h += '<section>'+baslik('Aylara göre malzeme, servis ve yol','Sütunların üstündeki rakam o ayın KDV hariç toplamıdır (B: bin ₺, Mn: milyon ₺)')+stYilLejant(seriler)+stYilAylikGrafik(V,seriler)
+    +'<table class="sy"><thead><tr><th>Ay</th>'+seriler.map(function(k){ return '<th>'+k.ad+'</th>'; }).join('')+'<th>KDV hariç</th><th>KDV</th><th>KDV dahil</th><th>Pay</th><th>Fatura</th></tr></thead><tbody>'+aySatir+'</tbody><tfoot>'+satir('Toplam',T)+'</tfoot></table><p class="dn">Tutarlar ₺ cinsinden, kuruşlar yuvarlanmıştır.</p></section>';
+
+  if (V.karsilastir) {
+    h += '<section>'+baslik(V.onceki+' ile karşılaştırma','Aylık ciro, KDV dahil')+stYilLejant([{ad:V.yil,renk:'#E08A00'},{ad:V.onceki,renk:'#8A857B'}])+stYilKarsiGrafik(V)
+      +'<table class="sy"><thead><tr><th>Ay</th><th>'+V.onceki+'</th><th>'+V.yil+'</th><th>Fark</th><th>Değişim</th></tr></thead><tbody>'
+      +V.aylar.slice(0,V.sonAy).map(function(a,i){ var b=V.oncekiAylar[i].gen, d=a.gen-b; return '<tr><td>'+ayAd(i)+'</td><td>'+stYilTam(b)+'</td><td class="g">'+stYilTam(a.gen)+'</td><td>'+(d>0?'+':'')+stYilTam(d)+'</td><td>'+(b>0?(d>=0?'▲ ':'▼ ')+stYilYuzde(Math.abs(d),b):'–')+'</td></tr>'; }).join('')
+      +'</tbody><tfoot><tr><td>Toplam</td><td>'+stYilTam(P.gen)+'</td><td>'+stYilTam(T.gen)+'</td><td>'+(T.gen>P.gen?'+':'')+stYilTam(T.gen-P.gen)+'</td><td>'+(T.gen>=P.gen?'▲ ':'▼ ')+stYilYuzde(Math.abs(T.gen-P.gen),P.gen)+'</td></tr></tfoot></table></section>';
+  }
+
+  // Firmalar
+  if (firmalar.length) {
+    var ipF=function(x){ return x.ad+'\nKDV dahil: '+stFmtTRY(x.t.gen)+'\nFatura: '+x.adet+'\nMalzeme: '+stFmtTRY(x.t.malzeme)+'\nServis: '+stFmtTRY(x.t.servis)+'\nYol: '+stFmtTRY(x.t.yol); };
+    h += '<section>'+baslik('En yüksek tutarda fatura kesilen firmalar','KDV dahil toplam tutara göre ilk '+Math.min(10,firmalar.length)+'; aynı firmanın bütün faturaları toplanmıştır')
+      +stYilCubuk(firmalar.slice(0,10).map(function(x){ return {ad:x.ad,v:x.t.gen,yazi:tl(x.t.gen),ip:ipF(x)}; }))
+      +baslik('En çok fatura kesilen firmalar','Fatura adedine göre ilk '+Math.min(10,firmalar.length))
+      +stYilCubuk(enCok.slice(0,10).map(function(x){ return {ad:x.ad,v:x.adet,yazi:x.adet+' fatura',ip:ipF(x)}; }))+'</section>';
+    var ust=Math.max.apply(null,[1].concat(firmalar.slice(0,15).map(function(x){ return Math.max.apply(null,x.aylar); })));
+    h += '<section>'+baslik('Firmaların aylara göre dağılımı','İlk '+Math.min(15,firmalar.length)+' firma, KDV dahil. Koyu renk yüksek tutarı gösterir (B: bin ₺, Mn: milyon ₺)')
+      +'<table class="is"><thead><tr><th>Firma</th>'+ST_YR_AYKISA.map(function(a){ return '<th>'+a+'</th>'; }).join('')+'<th>Toplam</th></tr></thead><tbody>'
+      +firmalar.slice(0,15).map(function(x){ return '<tr><td>'+e(x.ad)+'</td>'+x.aylar.map(function(v){ var o=v>0?0.1+0.75*Math.sqrt(v/ust):0; return '<td style="background:rgba(224,138,0,'+o.toFixed(2)+')">'+(v?stYilKisa(v):'')+'</td>'; }).join('')+'<td class="g">'+stYilKisa(x.t.gen)+'</td></tr>'; }).join('')+'</tbody></table></section>';
+    h += '<section>'+baslik('Bütün firmalar','KDV dahil toplam tutara göre sıralı '+firmalar.length+' firma')
+      +'<table class="sy fr"><thead><tr><th>#</th><th>Firma</th><th>Fatura</th>'+seriler.map(function(k){ return '<th>'+k.ad+'</th>'; }).join('')+'<th>KDV</th><th>KDV dahil</th><th>Pay</th></tr></thead><tbody>'
+      +V.firmalar.map(function(x,i){ return '<tr><td>'+(x.yok?'':i+1)+'</td><td>'+e(x.ad)+'</td><td>'+x.adet+'</td>'+seriler.map(function(k){ return '<td>'+stYilTam(x.t[k.k])+'</td>'; }).join('')+'<td>'+stYilTam(x.t.kdv)+'</td><td class="g">'+stYilTam(x.t.gen)+'</td><td>'+stYilYuzde(x.t.gen,T.gen)+'</td></tr>'; }).join('')+'</tbody></table></section>';
+  }
+  if (V.faturalar.length) h += '<section>'+baslik('En yüksek tutarlı faturalar','KDV dahil ilk '+Math.min(20,V.faturalar.length)+' fatura')
+      +'<table class="sy fr"><thead><tr><th>#</th><th>Firma</th><th>Fatura no</th><th>Tarih</th><th>KDV hariç</th><th>KDV dahil</th></tr></thead><tbody>'
+      +V.faturalar.slice(0,20).map(function(f,i){ return '<tr><td>'+(i+1)+'</td><td>'+(f.firma?e(f.firmaAd):'<span class="so">Firması bulunamadı</span>')+'</td><td>'+e(f.no)+'</td><td>'+e(f.tarih||stAyAdi(f.ay))+'</td><td>'+stYilTam(f.t.ara)+'</td><td class="g">'+stYilTam(f.t.gen)+'</td></tr>'; }).join('')+'</tbody></table></section>';
+  if (V.urunler.length) h += '<section>'+baslik('En çok gelir getiren malzemeler','KDV hariç satış tutarına göre ilk '+Math.min(20,V.urunler.length)+' (toplam '+V.urunler.length+' çeşit)')
+      +'<table class="sy fr"><thead><tr><th>#</th><th>Malzeme</th><th>Miktar</th><th>Fatura</th><th>Tutar</th><th>Malzeme payı</th></tr></thead><tbody>'
+      +V.urunler.slice(0,20).map(function(u,i){ return '<tr><td>'+(i+1)+'</td><td>'+e(u.ad)+'</td><td>'+(u.karisik?'farklı birimler':u.miktar.toLocaleString('tr-TR',{maximumFractionDigits:2})+' '+e(u.birim))+'</td><td>'+u.adet+'</td><td class="g">'+stYilTam(u.tutar)+'</td><td>'+stYilYuzde(u.tutar,T.malzeme)+'</td></tr>'; }).join('')+'</tbody></table></section>';
+  if (V.giderTur.length) {
+    var net=T.ara-T.gider;
+    h += '<section>'+baslik('Gider ve net sonuç','Maliyet sayfasına girilen giderlere göre; ciro KDV hariç alınmıştır')
+      +'<div class="ks u">'+kpi('Ciro (KDV hariç)',tl(T.ara))+kpi('Kayıtlı gider',tl(T.gider))+kpi('Net sonuç',tl(net))+kpi('Net oran',(net<0?'-':'')+stYilYuzde(Math.abs(net),T.ara))+'</div>'
+      +'<h3>Gider türleri</h3>'+stYilCubuk(V.giderTur.map(function(g){ return {ad:g.ad,v:g.tutar,yazi:tl(g.tutar),ip:g.ad+': '+stFmtTRY(g.tutar)}; }))
+      +'<h3>Aylara göre</h3><table class="sy"><thead><tr><th>Ay</th><th>Ciro (KDV hariç)</th><th>Gider</th><th>Net</th></tr></thead><tbody>'
+      +V.aylar.map(function(a,i){ return '<tr><td>'+ayAd(i)+'</td><td>'+stYilTam(a.ara)+'</td><td>'+stYilTam(a.gider)+'</td><td class="g">'+stYilTam(a.ara-a.gider)+'</td></tr>'; }).join('')+'</tbody><tfoot><tr><td>Toplam</td><td>'+stYilTam(T.ara)+'</td><td>'+stYilTam(T.gider)+'</td><td>'+stYilTam(net)+'</td></tr></tfoot></table></section>';
+  }
+  var notlar=['Tutarlar Servis Takip › Fatura Detayları kayıtlarından ve arşivinden hesaplanmıştır; faturanın ait olduğu ay esas alınmıştır.',
+    'Firma adları büyük/küçük harf, boşluk, noktalama ve Türkçe harf farkı gözetilmeden birleştirilmiştir. Unvanı farklı firmalar ayrı gösterilir.'].concat(V.notlar, V.uyarilar);
+  h += '<section class="nt">'+baslik('Rapor notları')+'<ul>'+notlar.map(function(n){ return '<li>'+e(n)+'</li>'; }).join('')+'</ul></section>';
+
+  return '<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>ORİMAK '+V.yil+' Yıllık Raporu</title>'
+  +'<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet"><style>'
+  +'@page{size:A4 portrait;margin:13mm 12mm 15mm;@bottom-left{content:"ORİMAK · '+V.yil+' Yıllık Raporu";font:8pt Barlow,Arial,sans-serif;color:#77726A}@bottom-right{content:counter(page) " / " counter(pages);font:8pt Barlow,Arial,sans-serif;color:#77726A}}'
+  +'*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}html{background:#E4E1DB}body{margin:0;padding:20px 10px;font:13px/1.45 Barlow,Arial,sans-serif;color:#1A1A1A}'
+  +'section{background:#fff;max-width:800px;margin:0 auto 18px;padding:36px 40px;overflow-x:auto}'
+  +'.kap{display:flex;align-items:stretch;margin:-36px -40px 0;border-bottom:4px solid #F5A623;background:#1A1A1A}.lg{background:#fff;display:flex;align-items:center;padding:20px 30px 20px 40px}.lg img{width:200px;height:auto;display:block}.lg b{font-size:30px}'
+  +'.kb{flex:1;color:#fff;padding:24px 40px 22px 30px}.ku{color:#F5A623;font-weight:600}.kb h1{font:700 38px/1.1 "Barlow Condensed",Arial,sans-serif;margin:3px 0 6px}.kd{color:#C9C5BD;font-size:12.5px}'
+  +'.hero{padding:24px 0 18px}.hv{font-size:46px;line-height:1.12;font-weight:700}.kl{color:#6A655C;font-size:12px}'
+  +'.ks{display:grid;grid-template-columns:repeat(5,1fr);border-top:1px solid #DDD8CE;border-bottom:1px solid #DDD8CE}.ks.u{grid-template-columns:repeat(4,1fr)}.kp{padding:11px 10px 11px 12px;border-left:1px solid #ECE8E0}.kp:first-child{border-left:0;padding-left:0}.kv{font-size:16.5px;font-weight:700;margin-top:2px;white-space:nowrap}'
+  +'.dl{font-size:11.5px;font-weight:600;margin-top:2px}.dl span{color:#6A655C;font-weight:400}.ar{color:#2E7031}.az{color:#B3261E}'
+  +'h2{font:700 21px/1.2 "Barlow Condensed",Arial,sans-serif;margin:26px 0 0;break-after:avoid}section>h2:first-child{margin-top:0}h3{font-size:14px;margin:20px 0 4px;break-after:avoid}.ac{color:#6A655C;margin:2px 0 10px;break-after:avoid}.dn{color:#6A655C;font-size:11.5px;margin:6px 0 0}'
+  +'.pb{display:flex;gap:2px;height:28px}.pb div{border-radius:4px;color:#fff;font-weight:600;font-size:12px;line-height:28px;padding-left:8px;white-space:nowrap;min-width:3px}.pb div:not([style*="1F5FA8"]){color:#1A1A1A}'
+  +'.pl{display:flex;gap:8px 28px;flex-wrap:wrap;margin-top:9px}.pl div{display:flex;align-items:center;gap:6px}.pl i,.lj i{width:10px;height:10px;border-radius:2px;display:inline-block}.pl em{font-style:normal;color:#6A655C}'
+  +'.lj{display:flex;gap:18px;font-size:12px;margin-bottom:4px}.lj span{display:flex;align-items:center;gap:6px}'
+  +'.on{display:grid;grid-template-columns:1fr 1fr;gap:0 32px;margin-top:6px}.on>div{padding:9px 0;border-top:1px solid #ECE8E0;break-inside:avoid;min-width:0}.ov{font-weight:700;font-size:14.5px;overflow-wrap:anywhere}.oa{color:#4A463F;font-size:12px}'
+  +'svg{width:100%;height:auto;display:block}svg text{font-family:Barlow,Arial,sans-serif;font-size:11px}.ek{fill:#6A655C}.et{fill:#1A1A1A;font-weight:600}'
+  +'table{width:100%;border-collapse:collapse;font-size:12px;margin-top:10px;font-variant-numeric:tabular-nums}thead{display:table-header-group}tfoot{display:table-row-group}tr{break-inside:avoid}th{background:#1A1A1A;color:#fff;font-weight:600;font-size:11.5px;padding:7px 7px;white-space:nowrap}td{padding:5px 7px;border-bottom:1px solid #ECE8E0}'
+  +'.sy th,.sy td{text-align:right}.sy th:first-child,.sy td:first-child,.fr th:nth-child(2),.fr td:nth-child(2){text-align:left}.sy td{white-space:nowrap}.fr td:nth-child(2){white-space:normal;overflow-wrap:anywhere}.g{font-weight:700}.cy td{background:#FBF4E8;font-weight:600}tfoot td{border-top:2px solid #F5A623;border-bottom:0;font-weight:700}.so{color:#6A655C}'
+  +'.is{font-size:10.5px;table-layout:fixed}.is th,.is td{text-align:center;padding:6px 1px;white-space:nowrap;border:1px solid #fff;font-size:10px}.is td{border-bottom-color:#fff}.is th:first-child,.is td:first-child{width:23%;text-align:left;padding-left:5px;white-space:normal;overflow-wrap:anywhere}.is th:last-child,.is td:last-child{width:8.5%}'
+  +'.cb{margin-top:4px}.cs{display:grid;grid-template-columns:20px 34% 1fr;gap:8px;align-items:center;padding:4px 0;break-inside:avoid}.cn{color:#6A655C;text-align:right}.ca{line-height:1.2;overflow-wrap:anywhere}.ck{display:flex;align-items:center;gap:8px;border-left:1px solid #B9B4AA;height:20px}.ck i{background:#E08A00;height:16px;border-radius:0 4px 4px 0;min-width:2px}.ck b{font-weight:600;white-space:nowrap}'
+  +'.nt ul{margin:8px 0 0;padding-left:18px}.nt li{margin:4px 0}'
+  +'#ip{position:fixed;display:none;background:#1A1A1A;color:#fff;padding:8px 11px;border-radius:6px;font-size:12px;white-space:pre-line;pointer-events:none;z-index:9;max-width:290px}'
+  +'@media(max-width:640px){body{padding:8px 0}section{padding:22px 16px}.kap{flex-direction:column;margin:-22px -16px 0}.lg,.kb{padding:16px}.ks,.ks.u{grid-template-columns:1fr 1fr}.kp,.kp:first-child{padding:9px 6px;border-left:0}.hv{font-size:32px}.on{grid-template-columns:1fr}.cs{grid-template-columns:18px 32% 1fr}section>svg,section>table{min-width:600px}}'
+  +'@media print{html{background:#fff}body{padding:0}section{max-width:none;margin:0;padding:0;overflow:visible;break-before:page}section:first-child{break-before:auto}.nt{break-before:auto;margin-top:26px;break-inside:avoid}.kap{margin:0}.lg{padding-left:0}#ip{display:none!important}}'
+  +'</style></head><body>'+h+'<div id="ip"></div></body></html>';
+}
+
+// ── Pencere ──
+window.stYillikRaporAc = function(){
+  if (typeof window.stAltGorur === 'function' && !window.stAltGorur('Genel Rapor.html')) { alert('Bu raporu görmek için Genel Rapor sayfası yetkisi gerekiyor.'); return; }
+  var eski = document.getElementById('stYilRapor'); if (eski) eski.remove();
+  var ov = document.createElement('div'); ov.id = 'stYilRapor';
+  ov.style.cssText = 'position:fixed;inset:0;background:#141414;z-index:10300;display:flex;flex-direction:column;font-family:Barlow,sans-serif;';
+  var bt = 'border-radius:6px;padding:9px 16px;font-family:Barlow Condensed,sans-serif;font-size:14px;font-weight:700;cursor:pointer;';
+  ov.innerHTML = '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;border-bottom:3px solid #F5A623;">'
+    + '<div style="font-family:Barlow Condensed,sans-serif;font-size:20px;font-weight:700;color:#F5A623;flex:1;min-width:130px;">Yıllık Rapor</div>'
+    + '<label style="color:#bbb;font-size:13px;">Yıl <select id="stYilSec" disabled style="background:#222;border:1px solid #444;border-radius:5px;padding:8px 10px;color:#eee;font-size:14px;"></select></label>'
+    + '<button id="stYilYaz" disabled style="'+bt+'background:#F5A623;border:1px solid #F5A623;color:#1A1A1A;">Yazdır / PDF kaydet</button>'
+    + '<button id="stYilKapat" style="'+bt+'background:#2a2a2a;border:1px solid #444;color:#ddd;">Kapat</button></div>'
+    + '<div id="stYilUyari" style="display:none;max-height:26vh;overflow:auto;background:#2b2210;color:#f3dcae;font-size:13px;line-height:1.5;padding:10px 16px;border-bottom:1px solid #4a3a18;"></div>'
+    + '<div id="stYilDurum" style="color:#bbb;padding:40px 16px;text-align:center;">Faturalar ve arşiv okunuyor…</div>'
+    + '<iframe id="stYilCer" title="Yıllık rapor" style="display:none;flex:1;min-height:0;width:100%;border:0;background:#E4E1DB;"></iframe>';
+  document.body.appendChild(ov);
+  var $ = function(id){ return ov.querySelector('#'+id); };
+  var tus = function(ev){ if (ev.key === 'Escape') kapat(); };
+  var kapat = function(){ document.removeEventListener('keydown', tus); ov.remove(); };
+  document.addEventListener('keydown', tus);
+  $('stYilKapat').onclick = kapat;
+  var lg = document.querySelector('.logo-img'), H = null, logo = '';
+  var ciz = function(){
+    var V = stYilVeri(H, $('stYilSec').value), cer = $('stYilCer');
+    var uy = V.uyarilar.slice();
+    V.benzer.forEach(function(b){ uy.push('Aynı firma olabilir, ayrı sayıldı: ' + b.join('  /  ') + '. Aynıysa Faturalar sayfasında adını eşitleyin.'); });
+    $('stYilUyari').style.display = uy.length ? 'block' : 'none';
+    $('stYilUyari').innerHTML = uy.length ? '<b>Kontrol etmeniz gerekenler</b><ul style="margin:4px 0 0;padding-left:18px;">' + uy.map(function(u){ return '<li>'+stEsc(u)+'</li>'; }).join('') + '</ul>' : '';
+    cer.onload = function(){
+      var d = cer.contentDocument, ip = d && d.getElementById('ip'); if (!ip) return;
+      d.addEventListener('keydown', tus);
+      d.addEventListener('pointermove', function(ev){
+        var t = ev.target.closest && ev.target.closest('[data-ip]'), m = t && t.getAttribute('data-ip');
+        if (!m) { ip.style.display = 'none'; return; }
+        ip.textContent = m; ip.style.display = 'block';
+        var w = d.documentElement.clientWidth, hh = cer.clientHeight;
+        ip.style.left = Math.max(4, Math.min(ev.clientX + 14, w - ip.offsetWidth - 6)) + 'px';
+        ip.style.top = Math.max(4, Math.min(ev.clientY + 14, hh - ip.offsetHeight - 6)) + 'px';
+      });
+    };
+    cer.srcdoc = stYilHtml(V, logo);
+    $('stYilDurum').style.display = 'none'; cer.style.display = 'block'; $('stYilYaz').disabled = false;
+  };
+  $('stYilYaz').onclick = function(){
+    var w = $('stYilCer').contentWindow, eskiAd = document.title;
+    document.title = 'ORIMAK_Yillik_Rapor_' + $('stYilSec').value;   // PDF dosya adı
+    w.focus(); w.print();
+    setTimeout(function(){ document.title = eskiAd; }, 1500);
+  };
+  Promise.all([stYilKaynak(), stLogoKirp(lg ? lg.src : '')]).then(function(s){
+    if (!ov.isConnected) return;
+    H = stYilHazirla(s[0]); logo = s[1];
+    if (!H.yillar.length) { $('stYilDurum').textContent = 'Rapor çıkarılacak fatura kaydı bulunamadı.' + (H.arsivHata ? ' Bulut arşivi de okunamadı; internet bağlantısını kontrol edin.' : ''); return; }
+    var simdi = new Date(), ist = String(simdi.getFullYear() - (simdi.getMonth() < 2 ? 1 : 0));   // ocak-şubatta biten yıl açılır
+    $('stYilSec').innerHTML = H.yillar.map(function(y){ return '<option>'+y+'</option>'; }).join('');
+    $('stYilSec').value = H.yillar.indexOf(ist) >= 0 ? ist : H.yillar[0];
+    $('stYilSec').disabled = false; $('stYilSec').onchange = ciz;
+    ciz();
+  }).catch(function(e){ console.error('Yıllık rapor:', e); if (ov.isConnected) $('stYilDurum').textContent = 'Rapor hazırlanamadı: ' + (e && e.message ? e.message : e); });
+};
+
 function stRenderContent() {
   var box = document.getElementById('stContent');
   if (!box) return;
@@ -15200,6 +15672,7 @@ function stRenderContent() {
       '</div>';
     }
     grHtml += '<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:10px;">'+
+      '<button onclick="stYillikRaporAc()" style="background:#F5A623;border:none;color:#1A1A1A;border-radius:6px;padding:6px 12px;font-family:Barlow Condensed,sans-serif;font-size:11px;font-weight:900;letter-spacing:1px;cursor:pointer;">📊 YILLIK RAPOR</button>'+
       '<button onclick="stOpenAnalizPDF(\'\')" style="background:linear-gradient(135deg,#7fda9e,#4ecdc4);border:none;color:#08130d;border-radius:6px;padding:6px 12px;font-family:Barlow Condensed,sans-serif;font-size:11px;font-weight:900;letter-spacing:1px;cursor:pointer;">\ud83d\udcca DETAYLI ANAL\u0130Z (PDF)</button>'+
       '<button onclick="stGRFixFrozen()" style="background:rgba(90,184,245,.08);border:1px solid rgba(90,184,245,.3);color:#5ab8f5;border-radius:6px;padding:6px 12px;font-family:Barlow Condensed,sans-serif;font-size:11px;font-weight:700;letter-spacing:1px;cursor:pointer;">\ud83d\udee0\ufe0f \u00d6ZET\u0130 ONAR \u2014 ar\u015fivden yeniden hesapla</button>'+
     '</div>';
@@ -16865,6 +17338,8 @@ function _stArchiveLoad(fname) {
     });
   });
 }
+
+window._stArsivOku = _stArchiveLoad; // Yıllık Rapor kullanır
 
 function _stDownloadJSON(fname, headers, rows, cutoff) {
   var obj = { page: fname, cutoff: cutoff, archivedAt: new Date().toISOString(), headers: headers, data: rows };
