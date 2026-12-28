@@ -15665,7 +15665,19 @@ function stYilFirmaKok(ad){
           .replace(/ (SANAYI|SAN|TICARET|TIC|LIMITED|LTD|SIRKETI|STI|ANONIM|AS|VE)(?= )/g,' ').replace(/\s+/g,'');
 }
 
-// Canlı liste + bulut arşivi. Arşivde olup canlıda birebir duran satır iki kez sayılmaz.
+// Fatura Detayları'nda canlıda duran fatura+ay anahtarları. Arşivde de kopyası olan bir kalem
+// canlıda düzeltilirse satırlar artık birebir aynı olmaz; canlı kayıt geçerli sayılır, arşivdeki sayılmaz.
+function stDetayFatAy(h, r){
+  var ni = h.indexOf('Fatura No'), ai = h.indexOf('Ay'), no = String(r[ni]||'').trim(), ay = String(r[ai]||'').trim();
+  return ni >= 0 && ai >= 0 && no && ay ? no + '~' + ay : '';
+}
+function stDetayCanliSet(){
+  var t = ST_DATA['FaturaDetaylari.html'] || {}, o = {};
+  (t.data||[]).forEach(function(r){ var k = stDetayFatAy(t.headers||[], r); if (k) o[k] = 1; });
+  return o;
+}
+
+// Canlı liste + bulut arşivi. Arşivde olup canlıda da duran satır iki kez sayılmaz.
 function stYilKaynak(){
   var adlar = ['FaturaDetaylari.html','Faturalar.html','Servis Plan.html'];
   var out = { arsivHata:false, tablo:{} };
@@ -15677,8 +15689,9 @@ function stYilKaynak(){
     var bekle = new Promise(function(_, rej){ setTimeout(function(){ rej(new Error('zaman aşımı')); }, 20000); });
     return Promise.race([window._stArsivOku(fn), bekle]).then(function(a){
       var set = {}; (canli.data||[]).forEach(function(r){ set[JSON.stringify(r)] = 1; });
-      out.tablo[fn].arsiv = { headers:(a && a.headers && a.headers.length) ? a.headers : (canli.headers||[]),
-        rows:((a && a.rows)||[]).filter(function(r){ return !set[JSON.stringify(r)]; }) };
+      var ah = (a && a.headers && a.headers.length) ? a.headers : (canli.headers||[]), fa = fn === 'FaturaDetaylari.html' ? stDetayCanliSet() : {};
+      out.tablo[fn].arsiv = { headers:ah,
+        rows:((a && a.rows)||[]).filter(function(r){ return !set[JSON.stringify(r)] && !fa[stDetayFatAy(ah, r)]; }) };
     }).catch(function(e){ console.warn('Yıllık rapor: arşiv okunamadı', fn, e); out.arsivHata = true; });
   })).then(function(){ return out; });
 }
@@ -16446,7 +16459,7 @@ function stRenderContent() {
       }
       return '<th style="'+thStyle+'">'+stEsc(h)+'</th>';
     }).join('') +
-    '<th style="'+thStyle+'width:28px;padding:8px 2px;"></th>';
+    '<th style="'+thStyle+'width:'+(isFaturaDetay?60:28)+'px;padding:8px 2px;"></th>';
 
   // Renk göstergesi (Servis Plan)
   var legend = '';
@@ -16634,7 +16647,8 @@ function stRenderContent() {
     return '<tr data-strow="'+actualIdx+'" style="background:'+rowBg+';">'+
       '<td class="st-no-cell" style="padding:7px 4px;border-bottom:1px solid '+rowBC+';color:#555;font-size:10px;text-align:center;">'+(i+1)+'</td>'+
       tds+
-      '<td style="padding:7px 4px;border-bottom:1px solid '+rowBC+';text-align:center;width:28px;">'+
+      '<td style="padding:7px 4px;border-bottom:1px solid '+rowBC+';text-align:center;white-space:nowrap;width:'+(isFaturaDetay?60:28)+'px;">'+
+        (isFaturaDetay ? '<button onclick="stDetayDuzelt('+actualIdx+')" style="background:rgba(245,166,35,.15);border:1px solid rgba(245,166,35,.45);color:#f5b84d;border-radius:4px;padding:2px 5px;font-size:11px;cursor:pointer;margin-right:4px;" title="Düzelt" aria-label="Kalemi düzelt">✏️</button>' : '')+
         '<button onclick="stDel('+actualIdx+')" style="background:rgba(200,0,0,.12);border:1px solid rgba(200,0,0,.3);color:#ff6666;border-radius:4px;padding:2px 5px;font-size:10px;cursor:pointer;" title="Sil">✕</button>'+
       '</td></tr>';
   }).join('');
@@ -16871,8 +16885,24 @@ window.stEdit = function(rowIdx, colIdx, el) {
   // Textarea için .value, contenteditable için .innerText
   var val = (el.tagName === 'TEXTAREA' || el.tagName === 'INPUT') ? el.value : el.innerText.trim();
   ST_DATA[fname].data[rowIdx][colIdx] = val;
+  var _uyari = '';
+  if (fname === 'FaturaDetaylari.html') {
+    var _dh = ST_DATA[fname].headers || [];
+    if (['Miktar','Birim Fiyat','Para Birimi','PB Kuru','KDV %'].indexOf(_dh[colIdx]) >= 0 && colIdx === _dh.indexOf(_dh[colIdx])) {
+      var _dr = ST_DATA[fname].data[rowIdx], _do = stDetaySatirHesap(_dh, _dr);
+      if (_do.hata) _uyari = '⚠ Tutarlar güncellenmedi: ' + ST_DETAY_HATA[_do.hata];
+      else {
+        stDetaySatirYaz(_dh, _dr, _do, false);
+        var _dtr = el.closest ? el.closest('tr') : null, _ek = stFirmaColIdx(_dh) < 0 ? stFnoColIdx(_dh) : -1;
+        if (_dtr) ['Ara Toplam','Ara Toplam (TL)','KDV (TL)','Genel Toplam (TL)'].forEach(function(a) {
+          var c = _dh.indexOf(a), td = c >= 0 ? _dtr.cells[1 + c + (_ek >= 0 && c > _ek ? 1 : 0)] : null;
+          if (td) { td.textContent = _dr[c]; td.title = _dr[c]; }
+        });
+      }
+    }
+  }
   stFireSave();
-  stBadge('✏️ Düzenlendi');
+  stBadge(_uyari || '✏️ Düzenlendi');
   if (fname === 'Servis Plan.html') {
     var headers = ST_DATA[fname].headers || [];
     var servisTarihIdx = headers.indexOf('SERVİS TARİHİ');
@@ -16913,7 +16943,9 @@ window.stClear = function() {
   if (!info) return;
   info.headers.forEach(function(h, ci) {
     var el = document.getElementById('stF_'+ci);
-    if (el) el.value = '';
+    if (!el) return;
+    if (el.tagName === 'SELECT') el.selectedIndex = Math.max(0, Array.prototype.findIndex.call(el.options, function(o){ return o.defaultSelected; }));
+    else el.value = '';
   });
   if (window.stDetayFirmaGoster) window.stDetayFirmaGoster('');
 };
@@ -16971,6 +17003,13 @@ window.stAdd = function() {
     }
   }
 
+  // Faturalar: aynı numara ikinci kez girilirse sor
+  if (fname === 'Faturalar.html') {
+    var _nI = info.headers.indexOf('Fatura No'), _nY = _nI >= 0 ? String(row[_nI] || '').trim() : '';
+    if (_nY && (info.data || []).some(function(r){ return String(r[_nI] || '').trim() === _nY; }) &&
+        !confirm(_nY + ' numaralı fatura zaten kayıtlı. İkinci kez eklensin mi?')) return;
+  }
+
   // Servis Plan: SIRALAMA otomatik ata (boşsa veya yoksa) — mevcut en yüksek + 1
   if (fname === 'Servis Plan.html') {
     var siraIdx = info.headers.indexOf('SIRALAMA');
@@ -17012,23 +17051,10 @@ window.stKurAl = function() {
   if (pb === 'TL') { stBadge('TL seçili, kur 1,00'); return; }
   var pair = pb === 'EUR' ? 'EUR' : 'USD';
   stBadge('⏳ Kur alınıyor...');
-  function tryFrankfurter() {
-    return fetch('https://api.frankfurter.app/latest?from='+pair+'&to=TRY')
-      .then(function(r){ if(!r.ok) throw new Error('hata'); return r.json(); })
-      .then(function(d){ if(d && d.rates && d.rates.TRY) return d.rates.TRY; throw new Error('yok'); });
-  }
-  function tryErApi() {
-    return fetch('https://open.er-api.com/v6/latest/'+pair)
-      .then(function(r){ if(!r.ok) throw new Error('hata'); return r.json(); })
-      .then(function(d){ if(d && d.rates && d.rates.TRY) return d.rates.TRY; throw new Error('yok'); });
-  }
-  function tryFawaz() {
-    return fetch('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/'+pair.toLowerCase()+'.json')
-      .then(function(r){ if(!r.ok) throw new Error('hata'); return r.json(); })
-      .then(function(d){ var v=d[pair.toLowerCase()]&&d[pair.toLowerCase()]['try']; if(v) return v; throw new Error('yok'); });
-  }
-  tryFrankfurter().catch(function(){ return tryErApi(); }).catch(function(){ return tryFawaz(); })
+  stKurGetir(pair)
     .then(function(kur){
+      var simdi = document.getElementById('stF_'+pbIdx);
+      if (!simdi || simdi.value !== pb) return;   // bu arada para birimi değişmiş
       _stKurCache[pair] = kur;
       var kruIdx = headers.indexOf('PB Kuru');
       var kruEl = kruIdx >= 0 ? document.getElementById('stF_'+kruIdx) : null;
@@ -17041,10 +17067,15 @@ window.stKurAl = function() {
 window.stParaBirimiChange = function(ci) {
   var pg = ST_PAGES[stActiveIdx];
   if (pg[0] !== 'FaturaDetaylari.html') return;
+  var _pbH = (ST_DATA['FaturaDetaylari.html'] || {}).headers || [];
+  if (ci !== _pbH.indexOf('Para Birimi')) return;   // ikinci "Para Birimi" sütunu kuru değiştirmez
   var el = document.getElementById('stF_'+ci);
   if (!el) return;
   var pb = el.value;
   if (pb !== 'TL') {
+    var _kurEl = document.getElementById('stF_'+_pbH.indexOf('PB Kuru'));
+    if (_kurEl) _kurEl.value = '';   // önceki para biriminin kuru kalmasın
+    stUpdateDetayCalc();
     setTimeout(function() { window.stKurAl(); }, 100);
   } else {
     var headers = (ST_DATA['FaturaDetaylari.html'] || {}).headers || [];
@@ -17053,6 +17084,143 @@ window.stParaBirimiChange = function(ci) {
     if (kruEl) kruEl.value = '1,00 TRY';
     stUpdateDetayCalc();
   }
+};
+
+// "1.500,50", "1.500", "1500.5" → sayı. Kurda tek nokta her zaman ondalıktır (50.25). Okunamazsa NaN.
+function stSayiOku(s, kurMu) {
+  var t = String(s == null ? '' : s).replace(/[^0-9.,\-]/g,''); if (!/\d/.test(t)) return NaN;
+  var v = t.lastIndexOf(','), p = t.lastIndexOf('.');
+  if (v >= 0 && p >= 0) t = v > p ? t.replace(/\./g,'').replace(',','.') : t.replace(/,/g,'');
+  else if (v >= 0) t = t.replace(',','.');
+  else if (p >= 0 && (t.split('.').length > 2 || (!kurMu && /^-?[1-9]\d{0,2}\.\d{3}$/.test(t)))) t = t.replace(/\./g,'');
+  var n = Number(t); return isFinite(n) ? n : NaN;
+}
+var ST_DETAY_HATA = {
+  miktar: 'Miktar boş veya sayı değil.',
+  fiyat:  'Birim Fiyat boş veya sayı değil. Ücretsizse 0 yazın.',
+  kur:    'Para birimi EUR/USD ama kur boş. Kuru yazın veya "Güncel kur al" düğmesine basın.',
+  kdv:    'KDV oranını seçin.'
+};
+// Tek hesap yeri: yeni kayıt, düzeltme penceresi ve tablo içi yazma aynı kuralı kullanır
+function stDetayHesap(miktar, fiyat, pb, kur, kdv) {
+  var o = { pb: String(pb || 'TL').trim().toUpperCase() || 'TL', miktar: stSayiOku(miktar), fiyat: stSayiOku(fiyat), kdv: stSayiOku(kdv) };
+  if (o.pb === 'TRY') o.pb = 'TL';
+  o.kur = o.pb === 'TL' ? 1 : stSayiOku(kur, true);
+  if (isNaN(o.miktar)) o.hata = 'miktar';
+  else if (isNaN(o.fiyat)) o.hata = 'fiyat';
+  else if (isNaN(o.kur) || (o.pb !== 'TL' && o.kur <= 1)) o.hata = 'kur';
+  else if (isNaN(o.kdv)) o.hata = 'kdv';
+  if (o.hata) return o;
+  o.ara = o.miktar * o.fiyat; o.araTL = o.ara * o.kur; o.kdvTL = o.araTL * o.kdv / 100; o.genel = o.araTL + o.kdvTL;
+  return o;
+}
+function stDetaySatirHesap(h, r) {
+  var al = function(ad){ var i = h.indexOf(ad); return i >= 0 ? r[i] : ''; };
+  return stDetayHesap(al('Miktar'), al('Birim Fiyat'), al('Para Birimi'), al('PB Kuru'), al('KDV %'));
+}
+// Hesabı satıra yazar; noktalı girilen sayıları listenin geri kalanıyla aynı biçime çevirir
+function stDetaySatirYaz(h, r, o, girisler) {
+  var yaz = function(ad, v){ var i = h.indexOf(ad); if (i >= 0) r[i] = v; };
+  var fmt = function(n){ return n.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
+  if (girisler) {
+    [['Miktar', o.miktar], ['Birim Fiyat', o.fiyat]].forEach(function(x){ var i = h.indexOf(x[0]); if (i >= 0 && /\./.test(r[i])) r[i] = String(x[1]).replace('.',','); });
+    yaz('PB Kuru', o.kur.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:4,useGrouping:false}) + ' TRY');
+  }
+  yaz('Ara Toplam', fmt(o.ara) + ' ' + o.pb);
+  yaz('Ara Toplam (TL)', fmt(o.araTL) + ' TRY');
+  yaz('KDV (TL)', fmt(o.kdvTL) + ' TRY');
+  yaz('Genel Toplam (TL)', fmt(o.genel) + ' TRY');
+}
+// Kaydetmeden önce son kontrol. haric: düzeltilen satırın kendisi. true = kaydedilebilir
+function stDetayOnay(h, row, o, haric) {
+  if (o.hata) { alert(ST_DETAY_HATA[o.hata]); return false; }
+  var al = function(r, ad){ var i = h.indexOf(ad); return i >= 0 ? String(r[i] == null ? '' : r[i]).trim() : ''; };
+  var no = al(row, 'Fatura No');
+  if (!no) { alert('Fatura No boş. Numarasız kalem listede görünmez ve ciroya girmez.'); return false; }
+  if (!/^\d+$/.test(no) && !confirm('Fatura No "' + no + '" rakam dışında karakter içeriyor. Yine de kaydedilsin mi?')) return false;
+  if (!/^\d{4}-\d{2}$/.test(al(row, 'Ay')) && !confirm('Ay bulunamadı: ' + no + ' numaralı fatura Faturalar sayfasında yok.\nBu kalem ciroya ve raporlara girmez. Yine de kaydedilsin mi?')) return false;
+  var ad = function(r){ return al(r, 'Ürün Adı').toLocaleUpperCase('tr-TR').replace(/\s+/g,' '); };
+  var ayni = (ST_DATA['FaturaDetaylari.html'].data || []).some(function(r) {
+    if (r === haric || al(r, 'Fatura No') !== no || ad(r) !== ad(row)) return false;
+    var x = stDetaySatirHesap(h, r);
+    return x.miktar === o.miktar && x.fiyat === o.fiyat && x.pb === o.pb;
+  });
+  return !ayni || confirm(no + ' numaralı faturada bu kalem zaten var:\n' + al(row, 'Ürün Adı') + ' — ' + al(row, 'Miktar') + ' × ' + al(row, 'Birim Fiyat') + ' ' + o.pb + '\n\nİkinci kez eklensin mi?');
+}
+// Güncel kur (üç kaynak sırayla denenir)
+function stKurGetir(pair) {
+  var al = function(u, f){ return fetch(u).then(function(r){ if (!r.ok) throw new Error('hata'); return r.json(); }).then(function(d){ var v = f(d); if (v) return v; throw new Error('yok'); }); };
+  var k = pair.toLowerCase();
+  return al('https://api.frankfurter.app/latest?from='+pair+'&to=TRY', function(d){ return d && d.rates && d.rates.TRY; })
+    .catch(function(){ return al('https://open.er-api.com/v6/latest/'+pair, function(d){ return d && d.rates && d.rates.TRY; }); })
+    .catch(function(){ return al('https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1/currencies/'+k+'.json', function(d){ return d[k] && d[k]['try']; }); });
+}
+
+// ── Fatura Detayları: kayıtlı kalemi düzeltme penceresi ──
+// Pencere tablodan ayrı durur; başka cihazdan veri gelip tablo yenilense de yazılanlar silinmez.
+window.stDetayDuzelt = function(rowIdx) {
+  var fname = 'FaturaDetaylari.html', info = ST_DATA[fname], asil = info && info.data[rowIdx];
+  if (!asil) return;
+  var h = info.headers || [], iz = JSON.stringify(asil);
+  var eski = document.getElementById('stDuzelt'); if (eski) eski.remove();
+  var secenek = { 'Kategori':['','MALZEME','SERVİS BEDELİ','YOL'], 'Birim':['Adet','Kg','Lt','Mt','Set','Takım','Paket'], 'Para Birimi':['TL','EUR','USD'], 'KDV %':['0','1','10','20','30'] };
+  var gi = 'width:100%;background:#222;border:1px solid #444;border-radius:6px;padding:9px 11px;color:#eee;font-size:14px;font-family:Barlow,sans-serif;box-sizing:border-box;';
+  var alan = ['Fatura No','Ay','Kategori','Ürün Adı','Miktar','Birim','Birim Fiyat','Para Birimi','PB Kuru','KDV %'].filter(function(a){ return h.indexOf(a) >= 0; });
+  var html = alan.map(function(a) {
+    var v = String(asil[h.indexOf(a)] == null ? '' : asil[h.indexOf(a)]).trim(), s = secenek[a], ic;
+    if (s) {
+      if (s.indexOf(v) < 0) s = [v].concat(s);
+      ic = '<select data-a="'+a+'" style="'+gi+'">' + s.map(function(o){ return '<option value="'+stEsc(o)+'"'+(o === v ? ' selected' : '')+'>'+(o === '' ? '— seçin —' : (a === 'KDV %' ? '%' : '') + stEsc(o))+'</option>'; }).join('') + '</select>';
+    } else ic = '<input data-a="'+a+'" type="text" autocomplete="off" value="'+stEsc(v)+'" style="'+gi+'">';
+    return '<label style="display:block;color:#bbb;font-size:12px;'+(a === 'Ürün Adı' ? 'grid-column:1/-1;' : '')+'"><span style="display:block;margin-bottom:4px;">'+(a === 'PB Kuru' ? 'Kur (TL)' : a)+'</span>'+ic+'</label>';
+  }).join('');
+  var dg = 'border-radius:6px;padding:10px 18px;font-family:Barlow Condensed,sans-serif;font-size:14px;font-weight:700;cursor:pointer;';
+  var ov = document.createElement('div'); ov.id = 'stDuzelt';
+  ov.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.85);z-index:10400;display:flex;align-items:center;justify-content:center;padding:14px;font-family:Barlow,sans-serif;';
+  ov.innerHTML = '<div role="dialog" aria-modal="true" aria-label="Kalemi düzelt" style="background:#181818;border:1px solid #333;border-top:3px solid var(--orange);border-radius:12px;width:560px;max-width:100%;max-height:94vh;overflow:auto;padding:20px 22px;box-sizing:border-box;">'
+    + '<div style="font-family:Barlow Condensed,sans-serif;font-size:19px;font-weight:700;color:var(--orange);">Kalemi düzelt</div><div data-firma style="color:#9fd870;font-size:13px;margin:2px 0 14px;min-height:18px;"></div>'
+    + '<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;">'+html+'</div>'
+    + '<div data-ozet style="margin:14px 0;padding:10px 12px;border-radius:6px;background:#111;font-size:13px;line-height:1.5;"></div>'
+    + '<div style="display:flex;gap:10px;justify-content:flex-end;flex-wrap:wrap;"><button data-kur style="'+dg+'background:rgba(90,160,255,.15);border:1px solid rgba(90,160,255,.4);color:#8cc4ff;margin-right:auto;">Güncel kur al</button><button data-vaz style="'+dg+'background:#2a2a2a;border:1px solid #444;color:#ddd;">Vazgeç</button><button data-kay style="'+dg+'background:var(--orange);border:1px solid var(--orange);color:#1a1a1a;">Kaydet</button></div></div>';
+  document.body.appendChild(ov);
+  var el = function(a){ return ov.querySelector('[data-a="'+a+'"]'); }, oku = function(a){ var e = el(a); return e ? e.value.trim() : ''; }, q = function(a){ return ov.querySelector('['+a+']'); };
+  var tus = function(ev){ if (ev.key === 'Escape') kapat(); };
+  var kapat = function(){ document.removeEventListener('keydown', tus); ov.remove(); };
+  document.addEventListener('keydown', tus);
+  var goster = function() {
+    var o = stDetayHesap(oku('Miktar'), oku('Birim Fiyat'), oku('Para Birimi'), oku('PB Kuru'), oku('KDV %')), oz = q('data-ozet');
+    q('data-firma').textContent = stFaturaFirma(oku('Fatura No'));
+    q('data-kur').style.visibility = o.pb === 'TL' ? 'hidden' : 'visible';
+    if (el('PB Kuru')) el('PB Kuru').disabled = o.pb === 'TL';
+    oz.style.color = o.hata ? '#ffb0a0' : '#ddd';
+    oz.textContent = o.hata ? ST_DETAY_HATA[o.hata] : stFmtNum(o.ara) + ' ' + o.pb + (o.pb === 'TL' ? '' : ' × ' + o.kur.toLocaleString('tr-TR',{maximumFractionDigits:4}) + ' = ' + stFmtNum(o.araTL) + ' TL') + ' · KDV ' + stFmtNum(o.kdvTL) + ' TL · Genel toplam ' + stFmtNum(o.genel) + ' TL';
+  };
+  var pbOnce = oku('Para Birimi');
+  ov.addEventListener('input', function(ev) {
+    if (ev.target === el('Para Birimi') && oku('Para Birimi') !== pbOnce) { pbOnce = oku('Para Birimi'); if (el('PB Kuru')) el('PB Kuru').value = pbOnce === 'TL' ? '1,00 TRY' : ''; }
+    goster();
+  });
+  q('data-vaz').onclick = kapat;
+  q('data-kur').onclick = function() {
+    var pb = oku('Para Birimi'); q('data-ozet').textContent = 'Kur alınıyor…';
+    stKurGetir(pb).then(function(k){ if (oku('Para Birimi') === pb) { el('PB Kuru').value = k.toFixed(2).replace('.',',') + ' TRY'; goster(); } })
+      .catch(function(){ goster(); q('data-ozet').textContent = 'Kur alınamadı, elle yazın.'; });
+  };
+  q('data-kay').onclick = function() {
+    var data = ST_DATA[fname].data, i = data.indexOf(asil);
+    if (i < 0 || JSON.stringify(data[i]) !== iz) i = data.findIndex(function(r){ return JSON.stringify(r) === iz; });
+    if (i < 0) { alert('Bu kalem siz düzeltirken başka bir yerden değiştirilmiş veya silinmiş. Pencereyi kapatıp yeniden deneyin.'); return; }
+    var yeni = data[i].slice();
+    alan.forEach(function(a){ yeni[h.indexOf(a)] = oku(a); });
+    var o = stDetaySatirHesap(h, yeni);
+    if (!stDetayOnay(h, yeni, o, data[i])) return;
+    // Yalnızca ad, kategori vb. değiştiyse kuruş yuvarlaması yüzünden eski tutar oynamasın
+    var sayiAyni = ['Miktar','Birim Fiyat','Para Birimi','PB Kuru','KDV %'].every(function(a){ var c = h.indexOf(a); return c < 0 || String(data[i][c] == null ? '' : data[i][c]).trim() === yeni[c]; });
+    if (!sayiAyni || Math.abs(stSayiOku(yeni[h.indexOf('Genel Toplam (TL)')]) - o.genel) >= Math.max(1, o.genel * 0.001) || isNaN(stSayiOku(yeni[h.indexOf('Genel Toplam (TL)')]))) stDetaySatirYaz(h, yeni, o, true);
+    data[i] = yeni;
+    stFireSave(); kapat(); stRender(); stBadge('✓ Kalem düzeltildi');
+  };
+  goster();
 };
 
 // Satır içi (oninput/onchange) çağrılar için genel erişim — önceden tanımsız olduğundan canlı hesap önizlemesi çalışmıyordu
@@ -17072,30 +17240,20 @@ function stUpdateDetayCalc() {
     var el = document.getElementById('stF_'+idx);
     if (el && !el.disabled) el.value = v;
   };
-  var pb = getVal('Para Birimi') || 'TL';
-  var kurRaw = getVal('PB Kuru').replace(/[^0-9,]/g,'').replace(',','.');
-  var kur = pb === 'TL' ? 1 : (parseFloat(kurRaw) || 1);
-  var miktarStr = (getVal('Miktar')||'0').replace(',','.');
-  var birimFiyatStr = (getVal('Birim Fiyat')||'0').replace(',','.');
-  var kdvStr = getVal('KDV %') || '0';
-  var miktar = parseFloat(miktarStr) || 0;
-  var birimFiyat = parseFloat(birimFiyatStr) || 0;
-  var kdvPct = parseFloat(kdvStr) || 0;
-
-  if (!miktar || !birimFiyat) {
+  var o = stDetayHesap(getVal('Miktar'), getVal('Birim Fiyat'), getVal('Para Birimi'), getVal('PB Kuru'), getVal('KDV %'));
+  if (o.hata) {
     // Alanları temizle
     setVal('Ara Toplam', '');
     setVal('Ara Toplam (TL)', '');
     setVal('KDV (TL)', '');
     setVal('Genel Toplam (TL)', '');
-    if (infoEl) infoEl.style.display = 'none';
+    if (infoEl) {
+      infoEl.style.display = o.hata === 'kur' ? 'block' : 'none';
+      infoEl.innerHTML = o.hata === 'kur' ? '<span style="color:#ffb0a0;font-size:13px;">⚠ '+ST_DETAY_HATA.kur+'</span>' : '';
+    }
     return;
   }
-
-  var araToplam = miktar * birimFiyat;
-  var araToplamTL = araToplam * kur;
-  var kdvTL = araToplamTL * kdvPct / 100;
-  var genelToplam = araToplamTL + kdvTL;
+  var pb = o.pb, kur = o.kur, kdvPct = o.kdv, araToplam = o.ara, araToplamTL = o.araTL, kdvTL = o.kdvTL, genelToplam = o.genel;
 
   var fmtTR = function(n){ return n.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
   var fmtTRY = function(n){ return fmtTR(n)+' TRY'; };
@@ -17167,34 +17325,9 @@ window.stAddDetay = function() {
     }
   } catch(e) {}
 
-  // Hesaplama
-  try {
-    var pbIdx = headers.indexOf('Para Birimi');
-    var kruIdx = headers.indexOf('PB Kuru');
-    var miktarIdx = headers.indexOf('Miktar');
-    var birimFiyatIdx = headers.indexOf('Birim Fiyat');
-    var araToplIdx = headers.indexOf('Ara Toplam');
-    var araToplTLIdx = headers.indexOf('Ara Toplam (TL)');
-    var kdvPctIdx = headers.indexOf('KDV %');
-    var kdvTLIdx = headers.indexOf('KDV (TL)');
-    var genelIdx = headers.indexOf('Genel Toplam (TL)');
-    var pb = row[pbIdx] || 'TL';
-    var kurRaw = (row[kruIdx] || '1').replace(/[^0-9,]/g,'').replace(',','.');
-    var kur = pb === 'TL' ? 1 : (parseFloat(kurRaw) || 1);
-    var miktar = parseFloat((row[miktarIdx] || '0').replace(',','.')) || 0;
-    var birimFiyat = parseFloat((row[birimFiyatIdx] || '0').replace(',','.')) || 0;
-    var kdvPct = parseFloat(row[kdvPctIdx] || '0') || 0;
-    var araToplam = miktar * birimFiyat;
-    var araToplamTL = araToplam * kur;
-    var kdvTL = araToplamTL * kdvPct / 100;
-    var genelTL = araToplamTL + kdvTL;
-    var fmt = function(n){ return n.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2})+' TRY'; };
-    if (araToplIdx >= 0) row[araToplIdx] = araToplam.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' ' + pb;
-    if (pb === 'TL' && kruIdx >= 0) row[kruIdx] = '1,00 TRY';
-    if (araToplTLIdx >= 0) row[araToplTLIdx] = fmt(araToplamTL);
-    if (kdvTLIdx >= 0) row[kdvTLIdx] = fmt(kdvTL);
-    if (genelIdx >= 0) row[genelIdx] = fmt(genelTL);
-  } catch(e) {}
+  var _hesap = stDetaySatirHesap(headers, row);
+  if (!stDetayOnay(headers, row, _hesap, null)) return;   // form dolu kalır
+  stDetaySatirYaz(headers, row, _hesap, true);
   info.data.unshift(row);
   stFireSave();
   stClear();
@@ -17847,8 +17980,8 @@ window.stGRFixFrozen = function() {
     var liveInfo = ST_DATA['FaturaDetaylari.html'] || { headers: [], data: [] };
     var liveSet = {};
     (liveInfo.data || []).forEach(function(r) { liveSet[JSON.stringify(r)] = true; });
-    var use = [], skipped = 0;
-    rows.forEach(function(r) { if (liveSet[JSON.stringify(r)]) skipped++; else use.push(r); });
+    var use = [], skipped = 0, _canliFA = stDetayCanliSet();
+    rows.forEach(function(r) { if (liveSet[JSON.stringify(r)] || _canliFA[stDetayFatAy(hdr, r)]) skipped++; else use.push(r); });
 
     // Özeti sıfırdan yeniden hesapla (mevcut _stFrozenGR'ye dokunmadan)
     var old = _stFrozenGR;
