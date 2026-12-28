@@ -13576,6 +13576,98 @@ if (window._db) setTimeout(snLoad, 1500);
 
 <script>
 // ═══════════════════════════════════════════════════════════
+// SERVİS TAKİP — Google Drive klasör düğmeleri
+// Bağlantılar koda YAZILMAZ (depo herkese açık); Firestore'da
+// "ayarlar/driveLinkleri" dökümanında tutulur, yönetici ⚙ ile değiştirir.
+// ═══════════════════════════════════════════════════════════
+(function() {
+var DRV_DOC = 'driveLinkleri', DRV_LS = 'orimak_drive_linkleri';
+var DRV = { talep: 'Servis Talep', formlar: 'Servis Formları' };
+var linkler = {}, dinliyor = false;
+
+// Yalnızca Google Drive klasör bağlantısı kabul edilir
+function temizle(u) {
+  var m = String(u || '').trim().match(/^https:\/\/drive\.google\.com\/drive\/(?:u\/\d+\/)?folders\/([\w-]{10,})(?:[?#].*)?$/);
+  return m ? 'https://drive.google.com/drive/folders/' + m[1] : '';
+}
+function al(o) {
+  o = o || {};
+  linkler = { talep: temizle(o.talep), formlar: temizle(o.formlar) };
+}
+function yerelYaz() { try { localStorage.setItem(DRV_LS, JSON.stringify(linkler)); } catch(e) {} }
+function admin() { return window._currentRole === 'admin'; }
+try { al(JSON.parse(localStorage.getItem(DRV_LS) || 'null')); } catch(e) {}
+
+function dinle() {
+  if (dinliyor || !window._db || !window._fsDoc || !window._fsOnSnapshot) return;
+  dinliyor = true;
+  try {
+    window._fsOnSnapshot(window._fsDoc(window._db, 'ayarlar', DRV_DOC), function(snap) {
+      if (!snap.exists()) return;
+      al(snap.data().linkler); yerelYaz();
+    }, function(e) { dinliyor = false; console.error('[drive] bağlantılar okunamadı:', e); });
+  } catch(e) { dinliyor = false; console.error('[drive] dinleyici hatası:', e); }
+}
+window.addEventListener('firebaseReady', dinle);
+dinle();
+
+window.stDriveAc = function(k) {
+  if (linkler[k]) { window.open(linkler[k], '_blank', 'noopener'); return; }
+  if (admin()) { window.stDriveAyar(); return; }
+  alert('"' + DRV[k] + '" klasörünün bağlantısı henüz girilmemiş. Yöneticiye haber verin.');
+};
+
+window.stDriveAyar = function() {
+  if (!admin()) return;
+  var eski = document.getElementById('stDriveModal'); if (eski) eski.remove();
+  var m = document.createElement('div');
+  m.id = 'stDriveModal';
+  m.style.cssText = 'position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.75);display:flex;align-items:center;justify-content:center;padding:16px;';
+  m.innerHTML = '<div style="background:#1a1a1a;border:1px solid #333;border-radius:10px;padding:22px;width:100%;max-width:520px;font-family:Barlow Condensed,sans-serif;color:#ddd;">' +
+    '<div style="font-size:18px;font-weight:700;letter-spacing:1.5px;color:var(--orange);margin-bottom:6px;">📁 DRIVE BAĞLANTILARI</div>' +
+    '<div style="font-size:13px;color:#888;margin-bottom:14px;">Drive\'da klasöre sağ tıklayıp Paylaş › Bağlantıyı kopyala deyin, buraya yapıştırın.</div>' +
+    Object.keys(DRV).map(function(k) {
+      return '<label style="display:block;font-size:13px;font-weight:700;margin-bottom:12px;">' + DRV[k] +
+        '<input type="url" data-drv="' + k + '" placeholder="https://drive.google.com/drive/folders/..." style="display:block;width:100%;box-sizing:border-box;margin-top:5px;background:#111;color:#eee;border:1px solid #333;border-radius:6px;padding:10px;font-size:14px;"></label>';
+    }).join('') +
+    '<div id="stDriveHata" style="color:#ff7a7a;font-size:13px;min-height:18px;margin-bottom:8px;"></div>' +
+    '<div style="display:flex;gap:8px;justify-content:flex-end;">' +
+      '<button data-is="iptal" style="background:transparent;color:#aaa;border:1px solid #333;border-radius:6px;padding:9px 16px;font-weight:700;cursor:pointer;">Vazgeç</button>' +
+      '<button data-is="kaydet" style="background:#F5A623;color:#1A1A1A;border:none;border-radius:6px;padding:9px 18px;font-weight:700;cursor:pointer;">Kaydet</button>' +
+    '</div></div>';
+  document.body.appendChild(m);
+  var kutular = Array.prototype.slice.call(m.querySelectorAll('[data-drv]'));
+  var hata = m.querySelector('#stDriveHata'), kaydet = m.querySelector('[data-is="kaydet"]');
+  kutular.forEach(function(i) { i.value = linkler[i.dataset.drv] || ''; });
+  m.querySelector('[data-is="iptal"]').onclick = function() { m.remove(); };
+  kaydet.onclick = async function() {
+    var yeni = {}, bozuk = '';
+    kutular.forEach(function(i) {
+      var k = i.dataset.drv; yeni[k] = temizle(i.value);
+      if (i.value.trim() && !yeni[k]) bozuk = DRV[k];
+    });
+    if (bozuk) { hata.textContent = bozuk + ': bu bir Google Drive klasör bağlantısı değil.'; return; }
+    if (!window._db || !window._fsSetDoc) { hata.textContent = 'Bulut bağlantısı hazır değil, birkaç saniye sonra tekrar deneyin.'; return; }
+    kaydet.disabled = true; hata.textContent = '';
+    try {
+      await window._fsSetDoc(window._fsDoc(window._db, 'ayarlar', DRV_DOC), { linkler: yeni, ts: Date.now() }, { merge: true });
+      linkler = yeni; yerelYaz(); m.remove();
+    } catch(e) {
+      console.error('[drive] kaydedilemedi:', e);
+      hata.textContent = 'Kaydedilemedi: ' + (e && e.message || e); kaydet.disabled = false;
+    }
+  };
+};
+
+window.stDriveDugmeler = function() {
+  var st = 'background:rgba(66,190,165,.12);color:#5fd3bb;border:1px solid rgba(66,190,165,.35);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;';
+  return Object.keys(DRV).map(function(k) {
+    return '<button onclick="window.stDriveAc(\'' + k + '\')" title="Google Drive klasörünü yeni sekmede aç" style="' + st + '">📁 ' + DRV[k] + '</button>';
+  }).join('') + (admin() ? '<button onclick="window.stDriveAyar()" title="Drive bağlantılarını değiştir" aria-label="Drive bağlantılarını değiştir" style="' + st + 'padding:7px 9px;">⚙</button>' : '');
+};
+})();
+
+// ═══════════════════════════════════════════════════════════
 // SERVİS TAKİP PANELİ — Bağımsız modül
 // ═══════════════════════════════════════════════════════════
 (function() {
@@ -13687,6 +13779,7 @@ function stRender() {
       '<div style="font-size:12px;color:#555;font-family:Barlow Condensed,sans-serif;letter-spacing:1px;margin-top:3px;">Servis Planlaması, Stok ve Fatura Takibi</div></div>'+
     '</div>'+
     '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'+
+      (typeof window.stDriveDugmeler === 'function' ? window.stDriveDugmeler() : '')+
       '<button class="st-form-btn st-form-btn-servis" onclick="window.openServistTalepFormu()">📋 Servis Talep Formu</button>'+
       '<button class="st-form-btn st-form-btn-teklif" onclick="window.openParcaTeklifFormu()">💰 Parça Teklif Formu</button>'+
       '<button class="st-form-btn st-form-btn-teklif" onclick="window.openPeriyodikBakimTeklifi()">🛠 Periyodik Bakım Teklifi</button>'+
