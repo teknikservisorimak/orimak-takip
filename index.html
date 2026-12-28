@@ -13199,7 +13199,10 @@ function snRender() {
       '<div><div style="font-family:Barlow Condensed,sans-serif;font-size:22px;font-weight:700;letter-spacing:2px;color:#00c8c8;">🔧 MAKİNE SERİ NO YÖNETİMİ</div>'+
       '<div style="font-size:12px;color:#555;font-family:Barlow Condensed,sans-serif;letter-spacing:1px;margin-top:3px;">Müşteri & Seri No Takip Sistemi</div></div>'+
     '</div>'+
-    '<span id="snBadge" style="font-size:11px;color:#666;font-family:Barlow Condensed,sans-serif;letter-spacing:1px;"></span>'+
+    '<div style="display:flex;align-items:center;gap:12px;">'+
+      '<span id="snBadge" style="font-size:11px;color:#666;font-family:Barlow Condensed,sans-serif;letter-spacing:1px;"></span>'+
+      '<button onclick="snRaporAc()" title="Hangi makine, hangi seri numarasıyla nereye gitti — yıla ve seri numarasına göre" style="background:#F5A623;color:#1A1A1A;border:1px solid #F5A623;border-radius:6px;padding:8px 18px;font-family:Barlow Condensed,sans-serif;font-size:14px;font-weight:700;letter-spacing:1px;cursor:pointer;white-space:nowrap;">📊 RAPOR AL</button>'+
+    '</div>'+
   '</div>'+
   '<div style="display:flex;gap:0;border-bottom:1px solid #222;margin-bottom:20px;overflow-x:auto;">'+tabs+'</div>'+
   '<div id="snContent"></div>';
@@ -13564,6 +13567,343 @@ if (document.getElementById('tabsWrap')) {
     snAddTab();
   }, 100);
 }
+
+// ═══════════════════════════════════════════════════════════
+// SERİ NO RAPORU — hangi makine, hangi seri no ile nereye gitti
+//   snRapKayitlar() → bütün makinelerin kayıtlarını yıl ve yer bilgisiyle tek listeye çevirir
+//   snRapVeri()     → filtreleri uygular, toplamları hesaplar
+//   snRapHtml()     → A4 rapor
+// Salt okunur; kayıtları değiştirmez.
+// ═══════════════════════════════════════════════════════════
+var SN_R_ILLER = 'Adana,Adıyaman,Afyonkarahisar,Ağrı,Aksaray,Amasya,Ankara,Antalya,Ardahan,Artvin,Aydın,Balıkesir,Bartın,Batman,Bayburt,Bilecik,Bingöl,Bitlis,Bolu,Burdur,Bursa,Çanakkale,Çankırı,Çorum,Denizli,Diyarbakır,Düzce,Edirne,Elazığ,Erzincan,Erzurum,Eskişehir,Gaziantep,Giresun,Gümüşhane,Hakkari,Hatay,Iğdır,Isparta,İstanbul,İzmir,Kahramanmaraş,Karabük,Karaman,Kars,Kastamonu,Kayseri,Kırıkkale,Kırklareli,Kırşehir,Kilis,Kocaeli,Konya,Kütahya,Malatya,Manisa,Mardin,Mersin,Muğla,Muş,Nevşehir,Niğde,Ordu,Osmaniye,Rize,Sakarya,Samsun,Siirt,Sinop,Sivas,Şanlıurfa,Şırnak,Tekirdağ,Tokat,Trabzon,Tunceli,Uşak,Van,Yalova,Yozgat,Zonguldak'.split(',');
+// İl yerine ilçe yazılmış kayıtlar
+var SN_R_ILCE = { 'İnegöl':'Bursa','Yenişehir':'Bursa','Karacabey':'Bursa','Mustafakemalpaşa':'Bursa','Gemlik':'Bursa','Nilüfer':'Bursa','Gebze':'Kocaeli','İzmit':'Kocaeli','Biga':'Çanakkale','Bandırma':'Balıkesir','Edremit':'Balıkesir','Gönen':'Balıkesir','Kemalpaşa':'İzmir','Torbalı':'İzmir','Tire':'İzmir','Buca':'İzmir','Ödemiş':'İzmir','Menemen':'İzmir','Nizip':'Gaziantep','Alanya':'Antalya','Gediz':'Kütahya','Simav':'Kütahya','Tavşanlı':'Kütahya','Çorlu':'Tekirdağ','Çerkezköy':'Tekirdağ','Adapazarı':'Sakarya','Akhisar':'Manisa','Turgutlu':'Manisa','Nazilli':'Aydın','İskenderun':'Hatay','Antakya':'Hatay','Tarsus':'Mersin','İçel':'Mersin','Afyon':'Afyonkarahisar','Maraş':'Kahramanmaraş','Urfa':'Şanlıurfa','Siteler':'Ankara' };
+var SN_R_ULKE = 'ABD,Afganistan,Almanya,Arnavutluk,Avustralya,Avusturya,Azerbaycan,Bahreyn,Belarus,Belçika,Birleşik Arap Emirlikleri,Bosna Hersek,Brezilya,Bulgaristan,Cezayir,Çekya,Çin,Danimarka,Endonezya,Ermenistan,Estonya,Etiyopya,Fas,Finlandiya,Fransa,Gana,Güney Afrika,Gürcistan,Hindistan,Hırvatistan,Hollanda,Irak,İngiltere,İran,İrlanda,İspanya,İsrail,İsveç,İsviçre,İtalya,Japonya,Kanada,Karadağ,Katar,Kazakistan,Kenya,Kırgızistan,KKTC,Kolombiya,Kosova,Kuveyt,Kuzey Makedonya,Letonya,Libya,Litvanya,Lübnan,Lüksemburg,Macaristan,Malezya,Meksika,Mısır,Moğolistan,Moldova,Nijerya,Norveç,Özbekistan,Pakistan,Peru,Polonya,Portekiz,Romanya,Rusya,Senegal,Sırbistan,Slovakya,Slovenya,Sudan,Suriye,Suudi Arabistan,Şili,Tacikistan,Tunus,Türkmenistan,Ukrayna,Umman,Ürdün,Vietnam,Yemen,Yunanistan'.split(',');
+// Aynı ülkenin başka yazılışları
+var SN_R_ULKE_ES = { 'Amerika':'ABD','USA':'ABD','Azerbeycan':'Azerbaycan','Nahçıvan':'Azerbaycan','Nahçivan':'Azerbaycan','Çek Cumhuriyeti':'Çekya','Dubai':'Birleşik Arap Emirlikleri','BAE':'Birleşik Arap Emirlikleri','Makedonya':'Kuzey Makedonya','Bosna':'Bosna Hersek','Kıbrıs':'KKTC','Beyaz Rusya':'Belarus','Arabistan':'Suudi Arabistan' };
+
+function snRAnahtar(s) {
+  return String(s||'').toLocaleUpperCase('tr-TR').replace(/İ/g,'I').replace(/Ş/g,'S').replace(/Ğ/g,'G').replace(/Ü/g,'U').replace(/Ö/g,'O').replace(/Ç/g,'C')
+    .replace(/[^A-Z0-9]+/g,' ').trim();
+}
+function snRBaslik(s) {
+  return String(s||'').trim().replace(/\s+/g,' ').toLocaleLowerCase('tr-TR').replace(/(^|[\s\-\/(.])([a-zçğıöşü])/g, function(_, a, b){ return a + b.toLocaleUpperCase('tr-TR'); });
+}
+var _snRSozluk = null;
+function snRSozluk() {
+  if (_snRSozluk) return _snRSozluk;
+  var l = [];
+  var ekle = function(ad, ulke, il){ l.push({ k:' '+snRAnahtar(ad)+' ', ulke:ulke, il:il||'' }); };
+  Object.keys(SN_R_ULKE_ES).forEach(function(a){ ekle(a, SN_R_ULKE_ES[a]); });
+  SN_R_ULKE.forEach(function(u){ ekle(u, u); });
+  SN_R_ILLER.forEach(function(i){ ekle(i, 'Türkiye', i); });
+  Object.keys(SN_R_ILCE).forEach(function(a){ ekle(a, 'Türkiye', SN_R_ILCE[a]); });
+  return (_snRSozluk = l);
+}
+function snRYerBul(metin) {
+  var n = ' ' + snRAnahtar(metin) + ' ';
+  return n.trim() ? snRSozluk().find(function(x){ return n.indexOf(x.k) >= 0; }) || null : null;
+}
+// Kayıttaki ülke / il yazısını {ulke, il, yer} biçimine çevirir. Tanınmayan yer tahmin edilmez.
+function snRYer(r, m) {
+  var ulkeHam = String(r.ulke||'').trim(), ilHam = String(r.il||'').trim();
+  if (m === 'ORİTEQ2' && !ilHam && snRYerBul(r.yetkili)) ilHam = String(r.yetkili).trim();   // bu sayfada sütun "Yetkili / İl"
+  var u = snRYerBul(ulkeHam), i = snRYerBul(ilHam);
+  var turkiye = snRAnahtar(ulkeHam) === 'TURKIYE' || snRAnahtar(ulkeHam) === 'TR';
+  var s;
+  if (u && u.ulke !== 'Türkiye') s = { ulke:u.ulke, il:'', ham:ilHam };
+  else if (ulkeHam && !u && !turkiye) s = { ulke:snRBaslik(ulkeHam), il:'', ham:ilHam };
+  else if (i) s = { ulke:i.ulke, il:i.il, ham:ilHam };
+  else if (u) s = { ulke:'Türkiye', il:u.il, ham:ilHam || ulkeHam };
+  else if (turkiye) s = { ulke:'Türkiye', il:'', ham:ilHam };
+  else s = { ulke:'', il:'', ham:ilHam };
+  var ad = s.ulke === 'Türkiye' ? (s.il || 'Türkiye') : s.ulke, h = snRBaslik(s.ham), hk = ' '+snRAnahtar(h)+' ';
+  if (!ad) s.yer = h || 'Yazılmamış';
+  else if (!h || snRAnahtar(h) === snRAnahtar(ad) || (s.ulke !== 'Türkiye' && (' '+snRAnahtar('Amerika Azerbeycan USA')+' ').indexOf(hk) >= 0)) s.yer = ad;
+  else s.yer = hk.indexOf(' '+snRAnahtar(ad)+' ') >= 0 ? h : ad + ' / ' + h;
+  s.grup = s.ulke === 'Türkiye' ? 'ic' : s.ulke ? 'dis' : 'yok';
+  return s;
+}
+// Yıl: tarih yazılmışsa ondan, yoksa seri numarasının ilk iki hanesinden (260041 → 2026)
+function snRYil(r) {
+  var t = String(r.tarih||'').trim(), m;
+  if (t) {
+    if ((m = t.match(/^(\d{4})-(\d{2})-(\d{2})/))) return { yil:m[1], tarih:m[3]+'.'+m[2]+'.'+m[1], kaynak:'tarih' };
+    if ((m = t.match(/^(\d{1,2})[.\/-](\d{1,2})[.\/-](\d{2}|\d{4})$/))) {
+      var y = m[3].length === 2 ? '20'+m[3] : m[3];
+      return { yil:y, tarih:('0'+m[1]).slice(-2)+'.'+('0'+m[2]).slice(-2)+'.'+y, kaynak:'tarih' };
+    }
+    if ((m = t.match(/(?:^|\D)(20\d{2})(?:\D|$)/))) return { yil:m[1], tarih:snRBaslik(t), kaynak:'tarih' };
+  }
+  m = String(r.seriNo||'').trim().match(/^(\d{2})\d{4}$/);
+  if (m && +m[1] >= 10 && 2000 + +m[1] <= new Date().getFullYear() + 1) return { yil:'20'+m[1], tarih:'20'+m[1]+' *', kaynak:'seri' };
+  return { yil:'', tarih:'—', kaynak:'' };
+}
+function snRapKayitlar() {
+  var l = [];
+  SN_MACHINES.forEach(function(m) {
+    (SN_DATA[m]||[]).forEach(function(r) {
+      var firma = String(r.firmaAdi||'').trim(), seri = String(r.seriNo||'').trim();
+      if (/^(BOS|STOK|STOKTA|DEPO|YOK|)$/.test(snRAnahtar(firma))) firma = '';   // "BOŞ" yazılan makine henüz gönderilmemiştir
+      if (!firma && !seri) return;
+      var y = snRYil(r), model = String(r.aksesuar || r.makine || r.model || '').trim();
+      var sade = function(s){ return snRAnahtar(s).replace(/ /g,''); };
+      if (/^\d+$/.test(model) || sade(model) === sade(m)) model = '';
+      var yon = /SAĞ/i.test(r.yon||'') ? 'Sağ' : /SOL/i.test(r.yon||'') ? 'Sol' : '';
+      l.push({ m:m, seri:seri, firma:firma, firmaK:snRAnahtar(firma), model:[model, yon].filter(Boolean).join(' · '), yer:snRYer(r, m), yil:y.yil, tarih:y.tarih, kaynak:y.kaynak });
+    });
+  });
+  return l;
+}
+// "26" → 26 ile başlayanlar, "260041-260050" veya "260041-50" → aralık, virgülle birden fazla
+function snRSeriSuz(metin) {
+  var p = String(metin||'').toLocaleUpperCase('tr-TR').replace(/\s*[-–]\s*/g,'-').split(/[,;\s]+/).filter(Boolean).map(function(x) {
+    var a = x.match(/^(\d+)-(\d+)$/);
+    if (!a) return function(s){ return s.toLocaleUpperCase('tr-TR').indexOf(x) === 0; };
+    var b = a[2].length < a[1].length ? a[1].slice(0, a[1].length - a[2].length) + a[2] : a[2], mn = Math.min(+a[1], +b), mx = Math.max(+a[1], +b);
+    return function(s){ return /^\d+$/.test(s) && +s >= mn && +s <= mx; };
+  });
+  return p.length ? function(s){ return !!s && p.some(function(f){ return f(s); }); } : null;
+}
+function snRSeriSira(a, b) {
+  if (!a.seri !== !b.seri) return a.seri ? -1 : 1;
+  return a.seri.localeCompare(b.seri, 'tr', { numeric:true }) || a.firma.localeCompare(b.firma, 'tr');
+}
+// 260041, 260042, 260043 → 260041–260043
+function snRSeriOzet(liste) {
+  var t = [], n = [];
+  liste.forEach(function(s){ if (!s) return; if (/^\d+$/.test(s)) { if (n.indexOf(s) < 0) n.push(s); } else if (t.indexOf(s) < 0) t.push(s); });
+  n.sort(function(a, b){ return a - b; });
+  var g = [];
+  for (var i = 0; i < n.length; i++) {
+    var j = i; while (j + 1 < n.length && +n[j+1] === +n[j] + 1) j++;
+    if (j - i >= 2) { g.push(n[i] + '–' + n[j]); i = j; } else g.push(n[i]);
+  }
+  return g.concat(t).join(', ');
+}
+function snRapVeri(K, f) {
+  var seri = snRSeriSuz(f.seri), ara = snRAnahtar(f.ara);
+  var uygun = K.filter(function(k) {
+    if (f.makine ? k.m !== f.makine : k.m === 'AKSESUAR') return false;   // aksesuar makine sayılmaz, ayrıca seçilir
+    if (seri && !seri(k.seri)) return false;
+    return !ara || (k.firmaK + ' ' + snRAnahtar(k.yer.ulke + ' ' + k.yer.il + ' ' + k.yer.yer)).indexOf(ara) >= 0;
+  });
+  var giden = uygun.filter(function(k){ return k.firma; }), yillar = {};
+  giden.forEach(function(k){ yillar[k.yil || 'yok'] = (yillar[k.yil || 'yok']||0) + 1; });
+  var yilda = function(k){ return !f.yil || (k.yil || 'yok') === f.yil; };
+  var L = giden.filter(yilda).sort(snRSeriSira);
+  var say = function(anahtar, ad) {
+    var o = {};
+    L.forEach(function(k){ var a = anahtar(k); if (!a) return; var x = o[a] || (o[a] = { ad:ad(k), n:0, m:{}, seri:[], grup:k.yer.grup }); x.n++; x.m[k.m] = (x.m[k.m]||0) + 1; x.seri.push(k.seri); });
+    return Object.keys(o).map(function(a){ return o[a]; }).sort(function(a, b){ return b.n - a.n || a.ad.localeCompare(b.ad, 'tr'); });
+  };
+  var V = { f:f, L:L, yillar:yillar, giden:giden.length, firmasiz:uygun.filter(function(k){ return !k.firma && yilda(k); }).sort(snRSeriSira) };
+  V.makineler = SN_MACHINES.map(function(m) {
+    var l = L.filter(function(k){ return k.m === m; }), g = function(x){ return l.filter(function(k){ return k.yer.grup === x; }).length; };
+    return { ad:m, l:l, n:l.length, ic:g('ic'), dis:g('dis'), yok:g('yok') };
+  }).filter(function(x){ return x.n; });
+  V.firmalar = say(function(k){ return k.firmaK; }, function(k){ return k.firma; });
+  V.ulkeler  = say(function(k){ return k.yer.grup === 'dis' && k.yer.ulke; }, function(k){ return k.yer.ulke; });
+  V.iller    = say(function(k){ return k.yer.grup === 'ic' && (k.yer.il || 'x'); }, function(k){ return k.yer.il || 'İli yazılmamış'; });
+  V.belirsiz = say(function(k){ return k.yer.grup === 'yok' && k.yer.yer; }, function(k){ return k.yer.yer; });
+  var top = function(l){ return l.reduce(function(s, x){ return s + x.n; }, 0); };
+  V.ic = top(V.iller); V.dis = top(V.ulkeler); V.yok = top(V.belirsiz);
+  V.seriYil = L.filter(function(k){ return k.kaynak === 'seri'; }).length;
+  V.serisiz = L.filter(function(k){ return !k.seri; }).length;
+  var tk = {}; L.forEach(function(k){ if (k.seri) { var a = k.m+' '+k.seri; tk[a] = (tk[a]||0) + 1; } });
+  V.tekrar = Object.keys(tk).filter(function(a){ return tk[a] > 1; });
+  V.aksesuar = f.makine ? 0 : K.filter(function(k){ return k.m === 'AKSESUAR' && k.firma && yilda(k); }).length;
+  return V;
+}
+
+function snRapDonem(f) { return f.yil === 'yok' ? 'Yılı bilinmeyen kayıtlar' : f.yil ? f.yil + ' yılı' : 'Tüm yıllar'; }
+function snRapHtml(V, logo) {
+  var e = function(s){ return snEsc(s).replace(/"/g,'&quot;'); }, f = V.f, N = V.L.length, birim = f.makine === 'AKSESUAR' ? 'aksesuar' : 'makine';
+  var yuzde = function(n){ return N ? '%' + (n/N*100).toLocaleString('tr-TR',{maximumFractionDigits:1}) : '–'; };
+  var hazir = new Date().toLocaleDateString('tr-TR',{day:'numeric',month:'long',year:'numeric'});
+  var kpi = function(ad, d, alt){ return '<div class="kp"><div class="kl">'+ad+'</div><div class="kv">'+d+'</div>'+(alt?'<div class="ka">'+alt+'</div>':'')+'</div>'; };
+  var baslik = function(t, a){ return '<h2>'+t+'</h2>'+(a?'<p class="ac">'+a+'</p>':''); };
+  var cubuk = function(l) {
+    var mx = Math.max.apply(null, l.map(function(x){ return x.n; }));
+    return '<div class="cb">'+l.map(function(x){ return '<div class="cs"><span class="ca">'+e(x.ad)+'</span><span class="ck"><i style="width:'+(x.n/mx*82).toFixed(1)+'%'+(x.renk?';background:'+x.renk:'')+'"></i><b>'+x.n+'</b></span></div>'; }).join('')+'</div>';
+  };
+  var suz = [];
+  if (f.makine) suz.push('Makine: ' + f.makine);
+  if (f.seri) suz.push('Seri no: ' + f.seri);
+  if (f.ara) suz.push('Firma veya yer: ' + f.ara);
+  var h = '<section><div class="kap"><div class="lg">'+(logo?'<img src="'+logo+'" alt="ORİMAK">':'<b>ORİMAK</b>')+'</div><div class="kb"><div class="ku">'+e(snRapDonem(f))+'</div><h1>Makine Gönderim Raporu</h1>'
+    +'<div class="kd">Hazırlanma tarihi: '+hazir+(suz.length?'<br>Filtre: '+e(suz.join(' · ')):'')+'</div></div></div>';
+
+  if (!N) {
+    var diger = Object.keys(V.yillar).filter(function(y){ return y !== 'yok'; }).sort().reverse();
+    h += '<div class="bos"><b>Bu filtrelere uyan kayıt yok.</b>'+(diger.length?'<p>Aynı arama şu yıllarda sonuç veriyor: '+diger.map(function(y){ return y+' ('+V.yillar[y]+')'; }).join(', ')+'. Yıl kutusundan seçebilirsiniz.</p>':'<p>Seri no, firma veya makine seçimini değiştirip tekrar deneyin.</p>')+'</div></section>';
+    return snRapKabuk(h, f);
+  }
+
+  var onceki = f.yil && f.yil !== 'yok' ? String(f.yil - 1) : '';
+  h += '<div class="hero"><div class="hv">'+N+' '+birim+'</div><div class="kl">'+(f.yil==='yok'?'yılı bilinmeyen gönderim':f.yil?f.yil+' yılında gönderildi':'bugüne kadar gönderildi')+'</div></div>'
+    +'<div class="ks">'+kpi('Firma', V.firmalar.length)+kpi('Yurt içi', V.ic, yuzde(V.ic)+' · '+V.iller.length+' il')+kpi('Yurt dışı', V.dis, yuzde(V.dis)+' · '+V.ulkeler.length+' ülke')
+    +(V.yok ? kpi('Yeri belirsiz', V.yok, yuzde(V.yok)) : '')
+    +(onceki ? kpi(onceki+' yılı', V.yillar[onceki]||0, 'aynı filtreyle') : '')+'</div>';
+
+  // Makine + seri numaraları
+  h += baslik('Hangi makineden kaç tane, hangi seri numaralarıyla','Art arda gelen seri numaraları aralık olarak yazılmıştır.')
+    +'<table class="mk"><thead><tr><th>Makine</th><th class="s">Adet</th><th class="s">Yurt içi</th><th class="s">Yurt dışı</th>'+(V.yok?'<th class="s">Belirsiz</th>':'')+'<th>Seri numaraları</th></tr></thead><tbody>'
+    +V.makineler.map(function(x) {
+      var bos = x.l.filter(function(k){ return !k.seri; }).length, oz = snRSeriOzet(x.l.map(function(k){ return k.seri; }));
+      return '<tr><td class="g">'+e(x.ad)+'</td><td class="s g">'+x.n+'</td><td class="s">'+x.ic+'</td><td class="s">'+x.dis+'</td>'+(V.yok?'<td class="s">'+x.yok+'</td>':'')+'<td class="sr">'+e(oz)+(bos?'<span class="so">'+(oz?' · ':'')+bos+' kaydın seri nosu yazılmamış</span>':'')+'</td></tr>';
+    }).join('')
+    +'</tbody><tfoot><tr><td>Toplam</td><td class="s">'+N+'</td><td class="s">'+V.ic+'</td><td class="s">'+V.dis+'</td>'+(V.yok?'<td class="s">'+V.yok+'</td>':'')+'<td></td></tr></tfoot></table>';
+  var yl = Object.keys(V.yillar).filter(function(y){ return y !== 'yok'; }).sort();
+  if (yl.length > 1) h += '<div class="bt"><h3>Yıllara göre gönderim'+(suz.length?' (aynı filtreyle)':'')+'</h3>'+cubuk(yl.map(function(y){ return { ad:y, n:V.yillar[y], renk:(!f.yil || y === f.yil) ? '' : '#C9C3B7' }; }))+'</div>';
+  h += '</section>';
+
+  // Nereye
+  h += '<section>'+baslik('Nereye gitti')+'<div class="iki">'
+    +'<div><h3>Yurt dışı — '+V.dis+'</h3>'+(V.ulkeler.length?cubuk(V.ulkeler.map(function(x){ return { ad:x.ad, n:x.n, renk:'#1F5FA8' }; })):'<p class="so">Yurt dışına gönderim yok.</p>')+'</div>'
+    +'<div><h3>Yurt içi — '+V.ic+'</h3>'+(V.iller.length?cubuk(V.iller):'<p class="so">Yurt içine gönderim yok.</p>')+'</div></div>';
+  var yerler = V.ulkeler.concat(V.iller, V.belirsiz);
+  h += '<h3>Yere ve makineye göre adet</h3><table class="ym"><thead><tr><th>Yer</th>'+V.makineler.map(function(m){ return '<th class="s">'+e(m.ad)+'</th>'; }).join('')+'<th class="s">Toplam</th></tr></thead><tbody>'
+    +[['dis','Yurt dışı'],['ic','Yurt içi'],['yok','Yeri belirsiz']].map(function(g) {
+      var l = yerler.filter(function(y){ return y.grup === g[0]; }); if (!l.length) return '';
+      return '<tr class="gr"><td colspan="'+(V.makineler.length+2)+'">'+g[1]+'</td></tr>'+l.map(function(y){ return '<tr><td>'+e(y.ad)+'</td>'+V.makineler.map(function(m){ return '<td class="s">'+(y.m[m.ad]||'<span class="so">–</span>')+'</td>'; }).join('')+'<td class="s g">'+y.n+'</td></tr>'; }).join('');
+    }).join('')
+    +'</tbody><tfoot><tr><td>Toplam</td>'+V.makineler.map(function(m){ return '<td class="s">'+m.n+'</td>'; }).join('')+'<td class="s">'+N+'</td></tr></tfoot></table>';
+  h += '</section>';
+
+  // Ayrıntılı liste
+  var modelVar = V.L.some(function(k){ return k.model; }), kol = modelVar ? 6 : 5;
+  h += '<section>'+baslik('Gönderilen '+birim+' listesi','Makineye ve seri numarasına göre sıralı.'+(V.seriYil?' * Tarihi yazılmamış, yıl seri numarasından alınmıştır.':''))
+    +'<table class="dt"><thead><tr><th class="s">#</th><th>Seri no</th><th>Firma</th><th>Gittiği yer</th>'+(modelVar?'<th>Model</th>':'')+'<th>Tarih</th></tr></thead><tbody>'
+    +V.makineler.map(function(m) {
+      return '<tr class="gr"><td colspan="'+kol+'">'+e(m.ad)+' — '+m.n+' adet</td></tr>'+m.l.map(function(k, i) {
+        return '<tr><td class="s so">'+(i+1)+'</td><td class="g">'+(k.seri?e(k.seri):'<span class="so">yazılmamış</span>')+'</td><td>'+e(k.firma)+'</td><td>'+(k.yer.yer==='Yazılmamış'?'<span class="so">yazılmamış</span>':e(k.yer.yer))+'</td>'+(modelVar?'<td>'+e(k.model)+'</td>':'')+'<td class="tr">'+e(k.tarih)+'</td></tr>';
+      }).join('');
+    }).join('')+'</tbody></table></section>';
+
+  // Notlar
+  var n = ['Rapor, Seri No sayfasındaki kayıtlardan hazırlanmıştır. Firma adı yazılı her kayıt gönderilmiş bir '+birim+' olarak sayılmıştır.'];
+  if (V.seriYil) n.push(V.seriYil+' kaydın tarihi yazılmamış. Bunlarda yıl, seri numarasının ilk iki hanesinden alınmıştır (260041 → 2026). Seri numarası üretim yılını gösterdiği için ertesi yıl gönderilen makineler bir önceki yılda görünebilir. Kesin sonuç için kayda tarih yazın.');
+  if (f.yil && f.yil !== 'yok' && V.yillar.yok) n.push('Ne tarihi ne de yılı gösteren bir seri numarası olan '+V.yillar.yok+' kayıt hiçbir yıla dahil edilemedi. Yıl kutusunda “Yılı bilinmeyen” seçilerek görülebilir.');
+  if (V.yok) n.push(V.yok+' kaydın gittiği yer yazılmamış veya tanınamamıştır; yurt içi ve yurt dışı sayılarına katılmamıştır.');
+  if (V.firmasiz.length) n.push('Firma adı yazılmamış veya “BOŞ” yazılmış '+V.firmasiz.length+' makine gönderilmemiş kabul edilmiş, sayılara katılmamıştır'+(V.firmasiz.length <= 30 ? ': '+V.firmasiz.map(function(k){ return k.m+' '+k.seri; }).join(', ') : '')+'.');
+  if (V.tekrar.length) n.push('Birden fazla kayıtta geçen seri numaraları (her kayıt ayrı sayılmıştır, kontrol edin): '+V.tekrar.join(', ')+'.');
+  if (V.aksesuar) n.push('Aynı dönemde '+V.aksesuar+' aksesuar kaydı vardır; makine sayılarına katılmamıştır. Makine kutusundan AKSESUAR seçilerek ayrıca raporlanabilir.');
+  h += '<section class="nt">'+baslik('Rapor notları')+'<ul>'+n.map(function(x){ return '<li>'+e(x)+'</li>'; }).join('')+'</ul></section>';
+  return snRapKabuk(h, f);
+}
+function snRapKabuk(govde, f) {
+  var alt = 'ORİMAK · Makine Gönderim Raporu · ' + snRapDonem(f);
+  return '<!doctype html><html lang="tr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+alt+'</title>'
+  +'<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600;700&display=swap" rel="stylesheet"><style>'
+  +'@page{size:A4 portrait;margin:13mm 12mm 15mm;@bottom-left{content:"'+alt+'";font:8pt Barlow,Arial,sans-serif;color:#77726A}@bottom-right{content:counter(page) " / " counter(pages);font:8pt Barlow,Arial,sans-serif;color:#77726A}}'
+  +'*{box-sizing:border-box;-webkit-print-color-adjust:exact;print-color-adjust:exact}html{background:#E4E1DB}body{margin:0;padding:20px 10px;font:13px/1.45 Barlow,Arial,sans-serif;color:#1A1A1A}'
+  +'section{background:#fff;max-width:800px;margin:0 auto 18px;padding:36px 40px;overflow-x:auto}'
+  +'.kap{display:flex;align-items:stretch;margin:-36px -40px 0;border-bottom:4px solid #F5A623;background:#1A1A1A}.lg{background:#fff;display:flex;align-items:center;padding:20px 30px 20px 40px}.lg img{width:200px;height:auto;display:block}.lg b{font-size:30px}'
+  +'.kb{flex:1;color:#fff;padding:24px 40px 22px 30px;min-width:0}.ku{color:#F5A623;font-weight:600}.kb h1{font:700 36px/1.1 "Barlow Condensed",Arial,sans-serif;margin:3px 0 6px}.kd{color:#C9C5BD;font-size:12.5px;overflow-wrap:anywhere}'
+  +'.hero{padding:24px 0 18px}.hv{font-size:46px;line-height:1.12;font-weight:700}.kl{color:#6A655C;font-size:12px}.hero .kl{font-size:14px}'
+  +'.ks{display:flex;border-top:1px solid #DDD8CE;border-bottom:1px solid #DDD8CE}.kp{flex:1;padding:11px 10px 11px 14px;border-left:1px solid #ECE8E0}.kp:first-child{border-left:0;padding-left:0}.kv{font-size:20px;font-weight:700;margin-top:2px}.ka{color:#6A655C;font-size:11.5px}'
+  +'h2{font:700 21px/1.2 "Barlow Condensed",Arial,sans-serif;margin:26px 0 0;break-after:avoid}section>h2:first-child{margin-top:0}h3{font-size:14px;margin:22px 0 4px;break-after:avoid}.ac{color:#6A655C;margin:2px 0 10px;break-after:avoid}'
+  +'.iki{display:grid;grid-template-columns:1fr 1fr;gap:0 36px}.iki h3{margin-top:12px}'
+  +'table{width:100%;border-collapse:collapse;font-size:12px;margin-top:8px;font-variant-numeric:tabular-nums}thead{display:table-header-group}tfoot{display:table-row-group}tr{break-inside:avoid}th{background:#1A1A1A;color:#fff;font-weight:600;font-size:11.5px;padding:7px;text-align:left;white-space:nowrap}td{padding:6px 7px;border-bottom:1px solid #ECE8E0;vertical-align:top;overflow-wrap:anywhere}'
+  +'.s{text-align:right}.g{font-weight:700}.so{color:#6A655C;font-weight:400}.sr{line-height:1.55;width:52%}.mk td:first-child,.tr,.dt td:nth-child(2){white-space:nowrap}.gr td{background:#FBF4E8;font-weight:700;border-bottom:1px solid #EBDDC2;break-after:avoid}tfoot td{border-top:2px solid #F5A623;border-bottom:0;font-weight:700}'
+  +'.cb{margin-top:6px}.cs{display:grid;grid-template-columns:104px 1fr;gap:10px;align-items:center;padding:3px 0;break-inside:avoid}.ca{line-height:1.2;overflow-wrap:anywhere}.ck{display:flex;align-items:center;gap:8px;border-left:1px solid #B9B4AA;height:18px}.ck i{background:#E08A00;height:14px;border-radius:0 4px 4px 0;min-width:2px}.ck b{font-weight:600}'
+  +'.nt ul{margin:8px 0 0;padding-left:18px}.nt li{margin:5px 0;overflow-wrap:anywhere}.bos{padding:48px 0 30px;font-size:15px}.bos p{color:#4A463F;font-size:13px}'
+  +'@media(max-width:640px){body{padding:8px 0}section{padding:22px 16px}.kap{flex-direction:column;margin:-22px -16px 0}.lg,.kb{padding:16px}.lg img{width:150px}.kb h1{font-size:28px}.ks{flex-wrap:wrap}.kp,.kp:first-child{flex:1 1 45%;padding:9px 6px;border-left:0}.hv{font-size:34px}.iki{grid-template-columns:1fr}section>table{min-width:560px}}'
+  +'@media print{html{background:#fff}body{padding:0}section{max-width:none;margin:0;padding:0;overflow:visible}section+section{margin-top:28px}.bt,.iki,.nt{break-inside:avoid}.dt td{padding-top:3.5px;padding-bottom:3.5px}.kap{margin:0}.lg{padding-left:0}}'
+  +'</style></head><body>'+govde+'</body></html>';
+}
+function snRapCsv(V) {
+  var b = ['Makine','Seri No','Firma','Ülke','İl','Gittiği yer','Model','Yıl','Tarih','Yılın kaynağı'];
+  var hucre = function(s){ s = String(s === undefined || s === null ? '' : s); if (/^[=+@\-]/.test(s)) s = "'" + s; return '"' + s.replace(/"/g,'""') + '"'; };
+  return '\ufeff' + [b].concat(V.L.map(function(k) {
+    return [k.m, k.seri, k.firma, k.yer.ulke, k.yer.il, k.yer.yer, k.model, k.yil, k.kaynak === 'tarih' ? k.tarih : '', k.kaynak === 'tarih' ? 'Tarih' : k.kaynak === 'seri' ? 'Seri no' : ''];
+  })).map(function(r){ return r.map(hucre).join(';'); }).join('\r\n');
+}
+
+window.snRaporAc = function() {
+  var eski = document.getElementById('snRapor'); if (eski) eski.remove();
+  var ov = document.createElement('div'); ov.id = 'snRapor';
+  ov.style.cssText = 'position:fixed;inset:0;background:#141414;z-index:10300;display:flex;flex-direction:column;font-family:Barlow,sans-serif;';
+  var bt = 'border-radius:6px;padding:9px 16px;font-family:Barlow Condensed,sans-serif;font-size:14px;font-weight:700;cursor:pointer;';
+  var gi = 'background:#222;border:1px solid #444;border-radius:5px;padding:8px 10px;color:#eee;font-size:14px;font-family:Barlow,sans-serif;box-sizing:border-box;';
+  var et = 'display:flex;flex-direction:column;gap:3px;color:#bbb;font-size:12px;';
+  ov.innerHTML = '<div style="padding:10px 16px;border-bottom:3px solid #F5A623;max-height:55vh;overflow:auto;flex-shrink:0;">'
+    + '<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px;"><div style="font-family:Barlow Condensed,sans-serif;font-size:20px;font-weight:700;color:#F5A623;flex:1;min-width:180px;">Makine Gönderim Raporu</div>'
+    + '<button id="snRCsv" disabled style="'+bt+'background:#2a2a2a;border:1px solid #444;color:#ddd;">Excel\'e aktar</button>'
+    + '<button id="snRYaz" disabled style="'+bt+'background:#F5A623;border:1px solid #F5A623;color:#1A1A1A;">Yazdır / PDF kaydet</button>'
+    + '<button id="snRKapat" style="'+bt+'background:#2a2a2a;border:1px solid #444;color:#ddd;">Kapat</button></div>'
+    + '<div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;">'
+    + '<label style="'+et+'">Yıl<select id="snRYil" style="'+gi+'"></select></label>'
+    + '<label style="'+et+'">Makine<select id="snRMak" style="'+gi+'"></select></label>'
+    + '<label style="'+et+'flex:1 1 220px;">Seri no<input id="snRSeri" type="text" autocomplete="off" placeholder="260041 veya 260041-260050" title="Baştan yazın (26 → 26 ile başlayanlar), aralık girin ya da virgülle ayırın" style="'+gi+'width:100%;"></label>'
+    + '<label style="'+et+'flex:1 1 180px;">Firma veya yer<input id="snRAra" type="text" autocomplete="off" placeholder="Firma, ülke veya il" style="'+gi+'width:100%;"></label>'
+    + '<button id="snRTemiz" style="'+bt+'background:transparent;border:1px solid #444;color:#bbb;">Filtreleri temizle</button></div></div>'
+    + '<div id="snRUyari" style="display:none;background:#2b2210;color:#f3dcae;font-size:13px;padding:10px 16px;">Buluttaki güncel kayıtlar okunamadı. Rapor bu cihazdaki eski listeden hazırlandı; internet bağlantısını kontrol edip raporu yeniden açın.</div>'
+    + '<div id="snRDurum" style="color:#bbb;padding:40px 16px;text-align:center;">Güncel kayıtlar okunuyor…</div>'
+    + '<iframe id="snRCer" title="Makine gönderim raporu" style="display:none;flex:1;min-height:0;width:100%;border:0;background:#E4E1DB;"></iframe>';
+  document.body.appendChild(ov);
+  var $ = function(id){ return ov.querySelector('#'+id); };
+  var tus = function(ev){ if (ev.key === 'Escape') kapat(); }, bek = null;
+  var kapat = function(){ clearTimeout(bek); document.removeEventListener('keydown', tus); ov.remove(); };
+  document.addEventListener('keydown', tus);
+  $('snRKapat').onclick = kapat;
+  var K = [], V = null, logo = '', ilkYil = '';
+  var ciz = function() {
+    clearTimeout(bek);
+    V = snRapVeri(K, { yil:$('snRYil').value, makine:$('snRMak').value, seri:$('snRSeri').value.trim(), ara:$('snRAra').value.trim() });
+    var cer = $('snRCer');
+    cer.onload = function(){ if (cer.contentDocument) cer.contentDocument.addEventListener('keydown', tus); };
+    cer.srcdoc = snRapHtml(V, logo);
+    $('snRDurum').style.display = 'none'; cer.style.display = 'block';
+    $('snRYaz').disabled = $('snRCsv').disabled = !V.L.length;
+    $('snRYaz').style.opacity = $('snRCsv').style.opacity = V.L.length ? '1' : '.45';
+  };
+  var ad = function(){ return 'ORIMAK_Makine_Gonderim_Raporu_' + (V.f.yil === 'yok' ? 'Yili_Bilinmeyen' : V.f.yil || 'Tum_Yillar'); };
+  $('snRYaz').onclick = function() {
+    ciz();   // bekleyen filtre varsa önce uygula
+    var cer = $('snRCer'), once = cer.onload;
+    cer.onload = function() {
+      once(); var w = cer.contentWindow, eskiAd = document.title;
+      document.title = ad();   // PDF dosya adı
+      w.focus(); w.print();
+      setTimeout(function(){ document.title = eskiAd; }, 1500);
+      cer.onload = once;
+    };
+  };
+  $('snRCsv').onclick = function() {
+    ciz();
+    var a = document.createElement('a'), u = URL.createObjectURL(new Blob([snRapCsv(V)], { type:'text/csv;charset=utf-8' }));
+    a.href = u; a.download = ad() + '.csv'; a.click();
+    setTimeout(function(){ URL.revokeObjectURL(u); }, 1000);
+  };
+  var gecikmeli = function(){ clearTimeout(bek); bek = setTimeout(ciz, 250); };
+  var basla = function(bulutVar) {
+    if (!ov.isConnected) return;
+    K = snRapKayitlar();
+    $('snRUyari').style.display = bulutVar ? 'none' : 'block';
+    var y = {}; K.forEach(function(k){ if (k.firma) y[k.yil || 'yok'] = 1; });
+    var yl = Object.keys(y).filter(function(x){ return x !== 'yok'; }).sort().reverse(), bu = String(new Date().getFullYear());
+    if (yl.indexOf(bu) < 0) yl.unshift(bu);
+    ilkYil = bu;
+    $('snRYil').innerHTML = yl.map(function(x){ return '<option>'+x+'</option>'; }).join('') + '<option value="">Tüm yıllar</option>' + (y.yok ? '<option value="yok">Yılı bilinmeyen</option>' : '');
+    $('snRMak').innerHTML = '<option value="">Tüm makineler</option>' + SN_MACHINES.map(function(m){ return '<option>'+snEsc(m)+'</option>'; }).join('');
+    $('snRYil').value = ilkYil;
+    $('snRYil').onchange = $('snRMak').onchange = ciz;
+    $('snRSeri').oninput = $('snRAra').oninput = gecikmeli;
+    $('snRTemiz').onclick = function(){ $('snRYil').value = ilkYil; $('snRMak').value = ''; $('snRSeri').value = ''; $('snRAra').value = ''; ciz(); };
+    ciz();
+  };
+  // Önce buluttaki güncel liste; en çok 8 saniye beklenir
+  var lg = document.querySelector('.logo-img'), son = Date.now() + 8000;
+  if (!_snCloudReady) snLoad();
+  var bekle = function() {
+    if (!ov.isConnected) return;
+    if (_snCloudReady || Date.now() > son) { basla(_snCloudReady); return; }
+    setTimeout(bekle, 250);
+  };
+  Promise.resolve(window.stLogoKirp ? window.stLogoKirp(lg ? lg.src : '') : '').catch(function(){ return ''; }).then(function(l){ logo = l || ''; bekle(); });
+};
 
 // Firebase hazır olunca verileri yükle
 window.addEventListener('firebaseReady', function() {
@@ -14269,6 +14609,7 @@ function stPdfMakeYukle(){
   return _stPdfMakePromise;
 }
 // Logodaki beyaz boşlukları ve kenar çizgisini kırp (PDF'te net ve büyük görünsün)
+window.stLogoKirp = stLogoKirp;   // Seri No raporu da kullanır
 function stLogoKirp(src){
   return new Promise(function(res){
     if (!src) return res('');
