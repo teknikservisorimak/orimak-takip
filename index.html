@@ -13595,6 +13595,7 @@ function stCreatePanel() {
 function stRender() {
   var p = document.getElementById('stPanel');
   if (!p) return;
+  var _konum = stKonumAl();
   if (typeof window.stAltGorur === 'function' && ST_PAGES[stActiveIdx] && !window.stAltGorur(ST_PAGES[stActiveIdx][0])) {
     var _ilkSt = ST_PAGES.findIndex(function(pg){ return window.stAltGorur(pg[0]); });
     stActiveIdx = _ilkSt >= 0 ? _ilkSt : 0;
@@ -13632,7 +13633,6 @@ function stRender() {
       '<button onclick="window.stExportJSON()" title="Tüm Servis Takip verisini (tüm sayfalar) JSON dosyası olarak bilgisayara indir" style="background:rgba(245,166,35,.1);color:var(--orange);border:1px solid rgba(245,166,35,.35);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">💾 Yedek Al</button>'+
       '<button onclick="window.stImportJSON()" title="Daha önce indirdiğin JSON yedeğini geri yükle" style="background:rgba(150,150,150,.1);color:#aaa;border:1px solid rgba(150,150,150,.3);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">📂 Geri Yükle</button>'+
       '<button onclick="window.stForceCloudLoad()" title="Firebase\'deki güncel veriyi zorla bu cihaza yükle (yereldeki gönderilmemiş değişiklikleri ezer)" style="background:rgba(90,160,255,.1);color:#5aa0ff;border:1px solid rgba(90,160,255,.3);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">☁️ Buluttan Yükle</button>'+
-      '<span id="stBadge" style="font-size:11px;color:#666;font-family:Barlow Condensed,sans-serif;letter-spacing:1px;"></span>'+
     '</div>'+
   '</div>'+
   '<div style="display:flex;gap:0;border-bottom:1px solid #222;margin-bottom:20px;overflow-x:auto;flex-wrap:wrap;">'+tabs+'</div>'+
@@ -13643,6 +13643,7 @@ function stRender() {
     if (typeof stAutoOnayAll === 'function') stAutoOnayAll();
   }
   stRenderContent();
+  stKonumVer(_konum);
 }
 
 
@@ -13724,7 +13725,18 @@ function stGetRowColor(pg, r) {
   return null;
 }
 
-function stGetInvoiceTotals(invoiceNo) {
+function stDetayGrupla() {
+  // Fatura No -> detay satırları (tablo çiziminde her hücre için tüm listeyi taramamak için)
+  var info = ST_DATA['FaturaDetaylari.html'] || {headers:[], data:[]};
+  var fi = (info.headers || []).indexOf('Fatura No'), g = new Map();
+  (info.data || []).forEach(function(r) {
+    var k = String(r[fi]||'').trim();
+    if (g.has(k)) g.get(k).push(r); else g.set(k, [r]);
+  });
+  return g;
+}
+
+function stGetInvoiceTotals(invoiceNo, _grup) {
   // Returns {araToplam, kdvToplam, genelToplam} for a given invoice number
   var detayInfo = ST_DATA['FaturaDetaylari.html'] || {headers:[], data:[]};
   var dh = detayInfo.headers || [];
@@ -13733,7 +13745,8 @@ function stGetInvoiceTotals(invoiceNo) {
   var kdvIdx = dh.indexOf('KDV (TL)');
   var genelIdx = dh.indexOf('Genel Toplam (TL)');
   var araTot = 0, kdvTot = 0, genelTot = 0, found = false;
-  (detayInfo.data || []).forEach(function(r) {
+  var _kaynak = _grup ? (_grup.get(String(invoiceNo||'').trim()) || []) : (detayInfo.data || []);
+  _kaynak.forEach(function(r) {
     if (String(r[fNoIdx]||'').trim() !== String(invoiceNo||'').trim()) return;
     found = true;
     function parseTRY(s){ return parseFloat(String(s||'0').replace(/[^0-9,]/g,'').replace(',','.')) || 0; }
@@ -15841,17 +15854,12 @@ function stRenderContent() {
     }
   }
 
-  // Arama filtresi
-  var q = stSearchQuery.toLowerCase();
   // Fatura Detayları: tabloda 'Firma' sütunu (kayda yazılmaz, Fatura No ile Faturalar'dan okunur)
   var _fdFnoIdx = isFaturaDetay ? stFnoColIdx(headers) : -1;
   var _fdFirmaGoster = isFaturaDetay && _fdFnoIdx >= 0 && stFirmaColIdx(headers) < 0;
   var _fdFirmaMap = _fdFirmaGoster ? stFaturaFirmaMap() : null;
   var _fdFirma = function(r){ return _fdFirmaGoster ? stFirmaBul(r[_fdFnoIdx], _fdFirmaMap) : ''; };
-  var filtered = q ? sortedRows.filter(function(r) {
-    return r.some(function(c) { return String(c||'').toLowerCase().includes(q); }) ||
-           (_fdFirmaGoster && _fdFirma(r).toLowerCase().includes(q));
-  }) : sortedRows;
+  // Arama burada satır elemez: tüm satırlar çizilir, stAramaUygula() uymayanları gizler
 
   var thStyle = 'background:#0e0e0e;color:#555;font-family:Barlow Condensed,sans-serif;font-size:11px;font-weight:700;letter-spacing:1.5px;padding:8px 10px;text-align:left;white-space:nowrap;position:sticky;top:0;z-index:1;';
   var faturaDetayWidths = {'Fatura No':'4%','Firma':'7%','Kategori':'7%','Barkod':'4%','Ürün Adı':'13%','Miktar':'4%','Birim':'3%','Birim Fiyat':'6%','Para Birimi':'3%','Ara Toplam':'5%','PB Kuru':'6%','Ara Toplam (TL)':'8%','KDV %':'3%','KDV (TL)':'8%','Genel Toplam (TL)':'8%','Ay':'4%'};
@@ -15998,8 +16006,12 @@ function stRenderContent() {
   '</div>';
 
   // ── Tablo satırları ──
-  var body = filtered.map(function(r, i) {
-    var actualIdx = rows.indexOf(r);
+  var _satirNo = new Map();
+  rows.forEach(function(r, i) { if (!_satirNo.has(r)) _satirNo.set(r, i); });
+  var _detayGrup = isFaturalar ? stDetayGrupla() : null;
+  var body = sortedRows.map(function(r, i) {
+    var actualIdx = _satirNo.get(r);
+    var _satirToplam = (isFaturalar && fNoColIdx >= 0 && String(r[fNoColIdx]||'').trim()) ? stGetInvoiceTotals(r[fNoColIdx], _detayGrup) : null;
     var rowColor = stGetRowColor(pg, r);
     var rowBg = rowColor ? rowColor.bg : (i%2===0 ? 'transparent' : 'rgba(255,255,255,.012)');
     var rowBC = rowColor ? rowColor.border : '#1a1a1a';
@@ -16012,7 +16024,7 @@ function stRenderContent() {
       if (isFaturalar && fNoColIdx >= 0) {
         var invoiceNo2 = r[fNoColIdx];
         if (invoiceNo2 && String(invoiceNo2).trim()) {
-          var autoTotals = stGetInvoiceTotals(invoiceNo2);
+          var autoTotals = _satirToplam;
           if (autoTotals) {
             var araToplamIdx = headers.indexOf('Ara Toplam (TL)');
             var kdvToplamIdx = headers.indexOf('KDV Toplam (TL)');
@@ -16068,11 +16080,12 @@ function stRenderContent() {
       '</td></tr>';
   }).join('');
 
-  if (!body) body = '<tr><td colspan="99" style="padding:32px;text-align:center;color:#444;font-family:Barlow Condensed,sans-serif;letter-spacing:2px;">Kayit yok</td></tr>';
+  body += '<tr id="stBosSatir"'+(sortedRows.length ? ' class="st-gizli"' : '')+'><td colspan="99" style="padding:32px;text-align:center;color:#444;font-family:Barlow Condensed,sans-serif;letter-spacing:2px;">Kayit yok</td></tr>';
 
-  box.innerHTML = legend + formBlock +
+  var _konum = stKonumAl();
+  box.innerHTML = '<style>#stContent tr.st-gizli{display:none !important;}</style>' + legend + formBlock +
     '<div style="margin-bottom:10px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">'+
-    '<span style="font-family:Barlow Condensed,sans-serif;font-size:13px;color:#888;letter-spacing:1px;">'+filtered.length+(q?' / '+rows.length:'')+' kayit</span>'+
+    '<span id="stSayac" style="font-family:Barlow Condensed,sans-serif;font-size:13px;color:#888;letter-spacing:1px;">'+sortedRows.length+' kayit</span>'+
     '<input id="stSearch" type="text" placeholder="Ara..." value="'+stEsc(stSearchQuery)+'" oninput="stFilter()" style="background:#1e1e1e;border:1px solid #2e2e2e;border-radius:5px;padding:7px 10px;color:#eee;font-size:12px;font-family:Barlow,sans-serif;outline:none;width:240px;"/>'+
     '<button onclick="stExport()" style="background:#1e1e1e;border:1px solid #333;color:#888;border-radius:5px;padding:7px 12px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;">📥 EXCELE AKTAR</button>'+
     (fname === 'Servis Plan.html' ?
@@ -16083,14 +16096,17 @@ function stRenderContent() {
       '<button onclick="stArchiveToggle(\''+fname.replace(/'/g,"\\'")+'\')" style="background:rgba(90,160,255,.1);border:1px solid rgba(90,160,255,.3);color:#7ab8f5;border-radius:5px;padding:7px 12px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;">'+(_stShowArchive[fname]?'🙈 ARŞİVİ GİZLE':'👁 ARŞİVİ GÖSTER')+'</button>'
       : '')+
     '</div>'+
-    '<div style="overflow:auto;border-radius:8px;border:1px solid #1e1e1e;max-height:520px;">'+
+    '<div id="stTabloKap" data-sayfa="'+stEsc(fname)+'" style="overflow:auto;border-radius:8px;border:1px solid #1e1e1e;max-height:520px;">'+
       '<table style="width:100%;border-collapse:collapse;font-size:'+(isFaturaDetay?'10.5':'12')+'px;'+(isFaturaDetay?'table-layout:fixed;':'')+'"><thead><tr>'+th+'</tr></thead><tbody>'+body+'</tbody></table>'+
     '</div>'+
     (_stArchivable[fname] ? '<div id="stArchiveView" style="margin-top:16px;"></div>' : '');
 
+  if (stSearchQuery) stAramaUygula();
+
   if (_stArchivable[fname] && _stShowArchive[fname]) stArchiveRenderView(fname);
 
   stInitColResize(fname);
+  stKonumVer(_konum);
 }
 
 // ── Servis Plan: sürüklenebilir sütun genişlikleri ──
@@ -16232,18 +16248,62 @@ window.stBack = function() {
   if (window.switchTab) window.switchTab(0);
 };
 
+// Arama kutusu her harfte silinip yeniden oluşturulmaz: yazma bitince (120 ms)
+// yalnızca satırlar gizlenir/gösterilir. Böylece hızlı yazarken harf kaybolmaz.
+var _stAramaT = null;
 window.stFilter = function() {
   var inp = document.getElementById('stSearch');
   if (!inp) return;
   stSearchQuery = inp.value || '';
-  // Tüm tabloyu yeniden render etmek yerine sadece filtrele - performans için
-  stRenderContent();
-  // İmleci search input'a geri al
-  setTimeout(function() {
-    var el = document.getElementById('stSearch');
-    if (el) { el.focus(); el.setSelectionRange(el.value.length, el.value.length); }
-  }, 0);
+  clearTimeout(_stAramaT);
+  _stAramaT = setTimeout(stAramaUygula, 120);
 };
+
+function stAramaUygula() {
+  clearTimeout(_stAramaT);
+  var box = document.getElementById('stContent');
+  var sayac = document.getElementById('stSayac');
+  if (!box || !sayac) return;
+  var fname = ST_PAGES[stActiveIdx][0];
+  var info = ST_DATA[fname] || {headers:[], data:[]};
+  var rows = info.data || [], headers = info.headers || [];
+  var q = stSearchQuery.toLowerCase();
+  // Fatura Detayları'nda Firma sütunu kayıtta yok, Fatura No üzerinden aranır
+  var fnoIdx = (fname === 'FaturaDetaylari.html' && stFirmaColIdx(headers) < 0) ? stFnoColIdx(headers) : -1;
+  var firmaMap = (q && fnoIdx >= 0) ? stFaturaFirmaMap() : null;
+  var n = 0;
+  box.querySelectorAll('tr[data-strow]').forEach(function(tr) {
+    var r = rows[+tr.getAttribute('data-strow')] || [];
+    var uygun = !q || r.some(function(c) { return String(c||'').toLowerCase().includes(q); }) ||
+                (!!firmaMap && stFirmaBul(r[fnoIdx], firmaMap).toLowerCase().includes(q));
+    tr.classList.toggle('st-gizli', !uygun);
+    if (uygun) {
+      n++;
+      var no = tr.cells[0].firstChild;
+      if (no && no.data !== String(n)) no.data = String(n);
+    }
+  });
+  var bos = document.getElementById('stBosSatir');
+  if (bos) bos.classList.toggle('st-gizli', n > 0);
+  sayac.textContent = n + (q ? ' / ' + rows.length : '') + ' kayit';
+}
+
+// Tablo yeniden çizilirken (kayıt ekleme, başka cihazdan gelen veri) sayfa ve
+// tablo kaydırması ile arama kutusundaki imleç aynı yerde kalır
+function stKonumAl() {
+  var kap = document.getElementById('stTabloKap'), el = document.activeElement;
+  if (!kap) return null;
+  return { sayfa: kap.getAttribute('data-sayfa'), y: window.scrollY, ust: kap.scrollTop, sol: kap.scrollLeft,
+           odak: (el && el.id === 'stSearch') ? [el.selectionStart, el.selectionEnd] : null };
+}
+function stKonumVer(k) {
+  var kap = document.getElementById('stTabloKap');
+  if (!k || !kap || kap.getAttribute('data-sayfa') !== k.sayfa) return;
+  var el = document.getElementById('stSearch');
+  if (k.odak && el) { el.focus({ preventScroll: true }); el.setSelectionRange(k.odak[0], k.odak[1]); }
+  kap.scrollTop = k.ust; kap.scrollLeft = k.sol;
+  if (window.scrollY !== k.y) window.scrollTo({ top: k.y, behavior: 'instant' });
+}
 
 window.stEdit = function(rowIdx, colIdx, el) {
   var pg = ST_PAGES[stActiveIdx];
@@ -16600,9 +16660,21 @@ window.stExport = function() {  var pg = ST_PAGES[stActiveIdx];
   URL.revokeObjectURL(url);
 };
 
+// Bildirim ekranın altında sabit durur; sayfa akışında yer kaplamadığı için içeriği kaydırmaz
+var _stBadgeT = null;
 function stBadge(msg) {
   var el = document.getElementById('stBadge');
-  if (el) { el.textContent = msg; setTimeout(function(){ if(el) el.textContent=''; }, 2500); }
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'stBadge';
+    el.setAttribute('role', 'status');
+    el.style.cssText = 'position:fixed;left:50%;bottom:calc(84px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:99999;pointer-events:none;max-width:90vw;background:#1e1e1e;border:1px solid #3a3a3a;border-radius:8px;padding:9px 18px;color:#eee;font-size:14px;font-weight:600;font-family:Barlow Condensed,sans-serif;letter-spacing:1px;box-shadow:0 6px 24px rgba(0,0,0,.5);opacity:0;transition:opacity .2s;';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.style.opacity = '1';
+  clearTimeout(_stBadgeT);
+  _stBadgeT = setTimeout(function(){ el.style.opacity = '0'; }, 2500);
 }
 
 var stSaveTimer = null;
