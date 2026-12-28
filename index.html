@@ -3203,6 +3203,7 @@ function buildSiparisPanel(si) {
 }
 
 function renderSiparisRows() {
+  ozelSayfaSayilari();
   const tbody = document.getElementById('siparisBody');
   if (!tbody) return;
   const rows = getSiparisRows();
@@ -4950,6 +4951,7 @@ function _siparisPDFOlustur(rows, teslimRows) {
 }
 
 function renderTeslimRows() {
+  ozelSayfaSayilari();
   const tbody = document.getElementById('teslimBody');
   if (!tbody) return;
   const rows = getTeslimRows();
@@ -11618,6 +11620,16 @@ function rebuildTable(si) {
   updateTabCount(si);
 }
 
+// Sipariş, teslim ve satış sayfalarının menüdeki sayısı (tablo her çizildiğinde tazelenir)
+function ozelSayfaSayilari() {
+  SHEETS.forEach(function(s, i) {
+    if (s.type !== 'siparis' && s.type !== 'teslim' && s.type !== 'satis') return;
+    const sp = document.querySelector('#tabBtn-' + i + ' .tab-count');
+    if (sp) sp.textContent = (s.rows || []).length;
+  });
+  if (SHEETS[activeSheet] && SHEETS[activeSheet].type) updatePageTitleBar();
+}
+
 function updateTabCount(si) {
   const cnt = state[si].rows.filter(r => !r._group && (r['3'] || r['2'])).length;
   // Sayfanın KENDİ butonunu kimliğiyle bul. Eskiden sıra numarasıyla (.tab-btn[si]) bulunuyordu;
@@ -13419,6 +13431,7 @@ window.snSave = function() {
   if (!nr.firmaAdi && !nr.seriNo) { alert('Firma adı veya seri no gereklidir.'); return; }
   if (!SN_DATA[m]) SN_DATA[m] = [];
   SN_DATA[m].push(nr);
+  snSayiYaz();
   snFireSave();
   snClear();
   snRender();
@@ -13431,6 +13444,7 @@ window.snDel = function(i) {
   var m = SN_MACHINES[snActiveMachine];
   if (!SN_DATA[m]) return;
   SN_DATA[m].splice(i, 1);
+  snSayiYaz();
   snFireSave();
   snRender();
   snBadge('✓ Silindi');
@@ -13469,12 +13483,19 @@ function snLoad() {
         var saved = JSON.parse(snap.data().data);
         // Buluttaki TÜM makine anahtarlarını al (listede olmayanlar da kaybolmasın)
         Object.keys(saved).forEach(function(m){ if(Array.isArray(saved[m])) SN_DATA[m] = saved[m]; });
+        snSayiYaz();
         var pn = document.getElementById('snPanel');
         if (pn && pn.style.display !== 'none') snRender();
       }
       if (snap) _snCloudReady = true;
     }).catch(function(){});
   } catch(e) {}
+}
+
+function snToplam() { return SN_MACHINES.reduce(function(s,m){return s+(SN_DATA[m]||[]).length;},0); }
+function snSayiYaz() {
+  var sp = document.querySelector('#tabBtn-sn .tab-count');
+  if (sp) sp.textContent = snToplam();
 }
 
 function snAddTab() {
@@ -13484,7 +13505,7 @@ function snAddTab() {
   var b = document.createElement('button');
   b.className = 'tab-btn';
   b.id = 'tabBtn-sn';
-  var total = SN_MACHINES.reduce(function(s,m){return s+(SN_DATA[m]||[]).length;},0);
+  var total = snToplam();
   b.innerHTML = '🔧 Seri No <span class="tab-count">'+total+'</span>';
   b.onclick = function() { snSwitchTo(); };
   w.appendChild(b);
@@ -13592,6 +13613,49 @@ function stCreatePanel() {
   stRender();
 }
 
+// Sekme sayıları — sayfa açılınca listede görünen kayıt sayısıyla aynı kuralı kullanır
+function stSekmeSayisi(fname) {
+  var info = ST_DATA[fname] || {}, h = info.headers || [], rows = info.data || [];
+  if (fname === 'FiyatListesi.html') return (typeof window.flToplam === 'function') ? window.flToplam() : 0; // tüm makineler
+  if (fname === 'Genel Rapor.html') return stRaporAySayisi() + ' ay';
+  if (fname === 'Faturalar.html' || fname === 'FaturaDetaylari.html') {
+    var fi = h.indexOf('Fatura No'), sayisal = fname === 'FaturaDetaylari.html';
+    return rows.filter(function(r) {
+      var no = String(r[fi] || '').trim();
+      return no !== '' && (!sayisal || !isNaN(parseInt(no)));
+    }).length;
+  }
+  return rows.length;
+}
+// Genel Rapor'da listelenen ay sayısı: canlı faturalar + arşiv özeti + giderler
+function stRaporAySayisi() {
+  var aylar = {};
+  ['FaturaDetaylari.html', 'Maliyet.html'].forEach(function(k) {
+    var info = ST_DATA[k] || {}, ai = (info.headers || []).indexOf('Ay');
+    (info.data || []).forEach(function(r) {
+      var ay = String(r[ai] || '').trim();
+      if (/^\d{4}-\d{2}$/.test(ay)) aylar[ay] = 1;
+    });
+  });
+  Object.keys(_stFrozenGR || {}).forEach(function(ay) { if (_stFrozenGR[ay]) aylar[ay] = 1; });
+  return Object.keys(aylar).length;
+}
+// Ana menüdeki "Servis Takip" sayısı: sekmelerdeki kayıtların toplamı (Genel Rapor kayıt değil, rapordur)
+function stToplamSayi() {
+  return ST_PAGES.reduce(function(t, pg) { return pg[0] === 'Genel Rapor.html' ? t : t + stSekmeSayisi(pg[0]); }, 0);
+}
+function stSekmeSayilariYaz() {
+  var ana = document.querySelector('#tabBtn-st .tab-count');
+  if (ana) ana.textContent = stToplamSayi();
+  document.querySelectorAll('#stPanel .st-mtab[data-st-idx]').forEach(function(btn) {
+    var pg = ST_PAGES[+btn.dataset.stIdx], sp = btn.querySelector('.st-sayi');
+    if (!pg || !sp) return;
+    var v = String(stSekmeSayisi(pg[0]));
+    if (sp.textContent !== v) sp.textContent = v;
+  });
+}
+window.stSekmeSayilariYaz = stSekmeSayilariYaz;
+
 function stRender() {
   var p = document.getElementById('stPanel');
   if (!p) return;
@@ -13603,14 +13667,14 @@ function stRender() {
   var tabs = ST_PAGES.map(function(pg, i) {
     var fname = pg[0], label = pg[1];
     if (typeof window.stAltGorur === 'function' && !window.stAltGorur(fname)) return '';
-    var cnt = ((ST_DATA[fname]||{}).data||[]).length;
+    var cnt = stSekmeSayisi(fname);
     return '<button class="st-mtab'+(i===stActiveIdx?' active':'')+'" data-st-idx="'+i+'" onclick="stSwitchPage('+i+')" '+
       'style="background:'+(i===stActiveIdx?'rgba(245,166,35,.1)':'transparent')+';'+
       'color:'+(i===stActiveIdx?'var(--orange)':'#888')+';'+
       'border:none;border-bottom:2px solid '+(i===stActiveIdx?'var(--orange)':'transparent')+';'+
       'padding:11px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;'+
       'letter-spacing:1.5px;cursor:pointer;white-space:nowrap;display:inline-flex;align-items:center;gap:6px;">'+
-      label+' <span style="font-size:10px;color:#666;background:#1e1e1e;padding:1px 6px;border-radius:8px;">'+cnt+'</span></button>';
+      label+' <span class="st-sayi" style="font-size:10px;color:#666;background:#1e1e1e;padding:1px 6px;border-radius:8px;">'+cnt+'</span></button>';
   }).join('');
   // Asistan › Notlar sekmesi (yalnızca izinli kullanıcılarda görünür)
   if (typeof window.asNotSekmesi === 'function') { try { tabs += window.asNotSekmesi(); } catch(e){} }
@@ -15551,6 +15615,7 @@ window.stYillikRaporAc = function(){
 function stRenderContent() {
   var box = document.getElementById('stContent');
   if (!box) return;
+  stSekmeSayilariYaz();
   // Asistan › Notlar sekmesi açıkken içerik alanını asistan modülü çizer
   if (window._asNotlarAcik && typeof window.asIcerikCiz === 'function') { window.asIcerikCiz(box); return; }
   if (window._bcAcik && typeof window.bcIcerikCiz === 'function') { window.bcIcerikCiz(box); return; }
@@ -16271,8 +16336,8 @@ function stAramaUygula() {
   // Fatura Detayları'nda Firma sütunu kayıtta yok, Fatura No üzerinden aranır
   var fnoIdx = (fname === 'FaturaDetaylari.html' && stFirmaColIdx(headers) < 0) ? stFnoColIdx(headers) : -1;
   var firmaMap = (q && fnoIdx >= 0) ? stFaturaFirmaMap() : null;
-  var n = 0;
-  box.querySelectorAll('tr[data-strow]').forEach(function(tr) {
+  var n = 0, satirlar = box.querySelectorAll('tr[data-strow]');
+  satirlar.forEach(function(tr) {
     var r = rows[+tr.getAttribute('data-strow')] || [];
     var uygun = !q || r.some(function(c) { return String(c||'').toLowerCase().includes(q); }) ||
                 (!!firmaMap && stFirmaBul(r[fnoIdx], firmaMap).toLowerCase().includes(q));
@@ -16285,7 +16350,7 @@ function stAramaUygula() {
   });
   var bos = document.getElementById('stBosSatir');
   if (bos) bos.classList.toggle('st-gizli', n > 0);
-  sayac.textContent = n + (q ? ' / ' + rows.length : '') + ' kayit';
+  sayac.textContent = n + (q ? ' / ' + satirlar.length : '') + ' kayit';
 }
 
 // Tablo yeniden çizilirken (kayıt ekleme, başka cihazdan gelen veri) sayfa ve
@@ -16950,11 +17015,7 @@ function _stFireLoadAll(cb, force) {
 
     var pn = document.getElementById('stPanel');
     if (pn && pn.style.display !== 'none') { stAutoOnayAll(); stRender(); }
-    var btn = document.getElementById('tabBtn-st');
-    if (btn) {
-      var total = ST_PAGES.reduce(function(s, pg){ return s + ((ST_DATA[pg[0]]||{}).data||[]).length; }, 0);
-      btn.innerHTML = '🔧 Servis Takip <span class="tab-count">' + total + '</span>';
-    }
+    stSekmeSayilariYaz();
     if (cb) cb();
   });
 }
@@ -17130,9 +17191,7 @@ function stAddTab() {
   var b = document.createElement('button');
   b.className = 'tab-btn';
   b.id = 'tabBtn-st';
-  var total = ST_PAGES.reduce(function(s, pg){
-    return s + ((ST_DATA[pg[0]]||{}).data||[]).length;
-  }, 0);
+  var total = stToplamSayi();
   b.innerHTML = '🔧 Servis Takip <span class="tab-count">'+total+'</span>';
   b.onclick = function() { stSwitchTo(); };
   w.appendChild(b);
@@ -18032,6 +18091,7 @@ window.buildSatisPanel=function(si){
 };
 
 function sfRender(){
+  if (typeof ozelSayfaSayilari === 'function') ozelSayfaSayilari();
   var grid=document.getElementById('sfGrid'); if(!grid)return;
   var role=window._currentRole||'viewer';
   var canEdit=(role==='admin'||role==='manager');
@@ -19094,6 +19154,12 @@ function flRows(key){
   return FL.data[k];
 }
 
+/* Servis Takip sekmesindeki sayı: tüm makinelerdeki malzeme toplamı */
+window.flToplam = function(){
+  return FL_MACHINES.reduce(function(t, m){ return t + (FL.data[m.key] || []).length; }, 0);
+};
+function flSayiYaz(){ if (typeof window.stSekmeSayilariYaz === 'function') window.stSekmeSayilariYaz(); }
+
 function flCalcSatis(gelis, marj){
   var g = parseFloat(String(gelis||'0').replace(',','.')) || 0;
   var m = parseFloat(String(marj||'0').replace(',','.')) || 0;
@@ -19112,6 +19178,7 @@ function flEsc(s){ return String(s||'').replace(/&/g,'&amp;').replace(/</g,'&lt;
 var FL_LS_KEY = 'orimak_fiyat_listesi_data';
 
 function flLocalSave(){
+  flSayiYaz(); // her ekleme/silme ve bulut güncellemesi buradan geçer
   try{
     localStorage.setItem(FL_LS_KEY, JSON.stringify({data: JSON.stringify(FL.data), updatedAt: Date.now()}));
   }catch(e){}
