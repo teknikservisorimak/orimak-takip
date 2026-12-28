@@ -18266,6 +18266,7 @@ if (window._db) setTimeout(stLoad, 1800);
 .sf-stat.c-orange .sf-stat-val{color:var(--orange);}
 .sf-stat.c-green .sf-stat-val{color:#92D050;}
 .sf-stat.c-red .sf-stat-val{color:#ff6666;}
+.sf-stat.c-mor .sf-stat-val{color:#b58cff;}
 .sf-stat.c-blue .sf-stat-val{color:#7ab8f5;}
 .sf-filter-tabs{display:flex;gap:0;border-bottom:1px solid #1a1a1a;background:#141414;overflow-x:auto;flex-shrink:0;}
 .sf-ftab{font-family:'Barlow Condensed',sans-serif;font-size:11px;font-weight:700;letter-spacing:1.5px;text-transform:uppercase;color:#555;padding:8px 14px;border:none;border-bottom:2px solid transparent;background:none;cursor:pointer;transition:all .15s;white-space:nowrap;}
@@ -18284,6 +18285,7 @@ if (window._db) setTimeout(stLoad, 1800);
 .sf-badge{display:inline-flex;align-items:center;font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;letter-spacing:.8px;padding:3px 8px;border-radius:10px;white-space:nowrap;}
 .sf-badge-bekle{background:rgba(245,166,35,.1);color:#c8880a;border:1px solid rgba(245,166,35,.25);}
 .sf-badge-aktif{background:rgba(146,208,80,.1);color:#5aaa20;border:1px solid rgba(146,208,80,.25);}
+.sf-badge-uretim{background:rgba(181,140,255,.12);color:#b58cff;border:1px solid rgba(181,140,255,.3);}
 .sf-badge-tamam{background:rgba(90,160,255,.1);color:#4a8fe0;border:1px solid rgba(90,160,255,.25);}
 .sf-badge-gecti{background:rgba(192,0,0,.1);color:#cc2222;border:1px solid rgba(192,0,0,.25);}
 .sf-card-body{padding:10px 14px;display:flex;flex-direction:column;gap:6px;flex:1;}
@@ -18291,7 +18293,7 @@ if (window._db) setTimeout(stLoad, 1800);
 .sf-lbl{font-family:'Barlow Condensed',sans-serif;font-size:9.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:#444;white-space:nowrap;min-width:86px;}
 .sf-val{font-size:12px;color:#bbb;font-family:'Barlow',sans-serif;line-height:1.3;}
 .sf-divider{height:1px;background:#1e1e1e;margin:3px 0;}
-.sf-aciklama{font-size:11px;color:#555;font-style:italic;line-height:1.5;padding-top:3px;}
+.sf-aciklama{font-size:12px;color:#bbb;font-style:italic;line-height:1.5;padding-top:3px;}
 .sf-termin-chip{font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;padding:2px 7px;border-radius:7px;letter-spacing:.5px;}
 .sf-termin-chip.gecti{background:rgba(192,0,0,.18);color:#ff4444;}
 .sf-termin-chip.yakin{background:rgba(245,166,35,.15);color:#F5A623;}
@@ -18302,6 +18304,8 @@ if (window._db) setTimeout(stLoad, 1800);
 .sf-act-btn{border:none;border-radius:5px;padding:4px 9px;font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;cursor:pointer;letter-spacing:.5px;transition:all .15s;}
 .sf-act-edit{background:rgba(245,166,35,.08);color:#c08010;border:1px solid rgba(245,166,35,.2);}
 .sf-act-edit:hover{background:rgba(245,166,35,.2);}
+.sf-act-uretim{background:rgba(181,140,255,.1);color:#b58cff;border:1px solid rgba(181,140,255,.3);}
+.sf-act-uretim:hover{background:rgba(181,140,255,.22);}
 .sf-act-del{background:rgba(192,0,0,.08);color:#bb2222;border:1px solid rgba(192,0,0,.2);}
 .sf-act-del:hover{background:rgba(192,0,0,.2);}
 .sf-empty{text-align:center;padding:60px 24px;color:#3a3a3a;font-family:'Barlow Condensed',sans-serif;font-size:14px;letter-spacing:2px;}
@@ -18318,7 +18322,7 @@ if (window._db) setTimeout(stLoad, 1800);
 .sm-field label{font-family:'Barlow Condensed',sans-serif;font-size:10px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:#555;}
 .sm-field input,.sm-field select,.sm-field textarea{background:#1e1e1e;border:1px solid #2e2e2e;border-radius:6px;padding:9px 11px;color:#ddd;font-size:13px;font-family:'Barlow',sans-serif;outline:none;transition:border-color .2s;width:100%;box-sizing:border-box;}
 .sm-field input:focus,.sm-field select:focus,.sm-field textarea:focus{border-color:var(--orange);}
-.sm-field input::placeholder,.sm-field textarea::placeholder{color:#333;}
+.sm-field input::placeholder,.sm-field textarea::placeholder{color:#8a8a8a;}
 .sm-field textarea{resize:vertical;min-height:68px;}
 .sm-field select option{background:#1a1a1a;color:#ddd;}
 .sm-foot{padding:13px 22px;border-top:1px solid #252525;display:flex;justify-content:flex-end;gap:10px;}
@@ -18401,7 +18405,8 @@ if (window._db) setTimeout(stLoad, 1800);
         <label>Durum</label>
         <select id="sfDurum">
           <option value="Beklemede">⏳ Beklemede</option>
-          <option value="Aktif">✅ Aktif / Üretimde</option>
+          <option value="Aktif">✅ Aktif</option>
+          <option value="Üretimde">🏭 Üretimde</option>
           <option value="Tamamlandı">📦 Tamamlandı / Teslim Edildi</option>
         </select>
       </div>
@@ -18567,11 +18572,12 @@ window.buildSatisPanel=function(si){
     '<div class="sf-stat"><div class="sf-stat-val" id="sfST">0</div><div class="sf-stat-lbl">Toplam</div></div>'+
     '<div class="sf-stat c-orange"><div class="sf-stat-val" id="sfSB">0</div><div class="sf-stat-lbl">Beklemede</div></div>'+
     '<div class="sf-stat c-green"><div class="sf-stat-val" id="sfSA">0</div><div class="sf-stat-lbl">Aktif</div></div>'+
+    '<div class="sf-stat c-mor"><div class="sf-stat-val" id="sfSU">0</div><div class="sf-stat-lbl">Üretimde</div></div>'+
     '<div class="sf-stat c-blue"><div class="sf-stat-val" id="sfSM">0</div><div class="sf-stat-lbl">Tamamlandı</div></div>'+
     '<div class="sf-stat c-red"><div class="sf-stat-val" id="sfSG">0</div><div class="sf-stat-lbl">Termin Geçti</div></div>';
   wrap.appendChild(stats);
   var ft=document.createElement('div'); ft.className='sf-filter-tabs'; ft.id='sfFTabs';
-  [['hepsi','Tümü'],['bekle','Beklemede'],['aktif','Aktif'],['tamam','Tamamlandı'],['gecti','Termin Geçti']].forEach(function(p){
+  [['hepsi','Tümü'],['bekle','Beklemede'],['aktif','Aktif'],['uretim','Üretimde'],['tamam','Tamamlandı'],['gecti','Termin Geçti']].forEach(function(p){
     var b=document.createElement('button'); b.className='sf-ftab'+(p[0]===_sfFilter?' active':'');
     b.dataset.f=p[0]; b.textContent=p[1]; b.onclick=function(){window._sfFilter(p[0]);};
     ft.appendChild(b);
@@ -18594,16 +18600,18 @@ function sfRender(){
     var q=(_sfSearch||'').toLowerCase();
     if(q){var h=[r.makineAdi,r.yon,r.opsiyon,r.firma,r.il,r.seriNo,r.aciklama,r.durum].map(function(v){return(v||'').toLowerCase();}).join(' ');if(h.indexOf(q)===-1)return false;}
     var td=terminDurum(r.terminTarihi);
-    if(_sfFilter==='bekle')return r.durum!=='Aktif'&&r.durum!=='Tamamlandı'&&td!=='gecti';
+    if(_sfFilter==='bekle')return r.durum!=='Aktif'&&r.durum!=='Üretimde'&&r.durum!=='Tamamlandı'&&td!=='gecti';
     if(_sfFilter==='aktif')return r.durum==='Aktif';
+    if(_sfFilter==='uretim')return r.durum==='Üretimde';
     if(_sfFilter==='tamam')return r.durum==='Tamamlandı';
     if(_sfFilter==='gecti')return td==='gecti'&&r.durum!=='Tamamlandı';
     return true;
   });
   function ss(id,v){var e=document.getElementById(id);if(e)e.textContent=v;}
   ss('sfST',rows.length);
-  ss('sfSB',rows.filter(function(r){return r.durum!=='Aktif'&&r.durum!=='Tamamlandı'&&terminDurum(r.terminTarihi)!=='gecti';}).length);
+  ss('sfSB',rows.filter(function(r){return r.durum!=='Aktif'&&r.durum!=='Üretimde'&&r.durum!=='Tamamlandı'&&terminDurum(r.terminTarihi)!=='gecti';}).length);
   ss('sfSA',rows.filter(function(r){return r.durum==='Aktif';}).length);
+  ss('sfSU',rows.filter(function(r){return r.durum==='Üretimde';}).length);
   ss('sfSM',rows.filter(function(r){return r.durum==='Tamamlandı';}).length);
   ss('sfSG',rows.filter(function(r){return terminDurum(r.terminTarihi)==='gecti'&&r.durum!=='Tamamlandı';}).length);
   if(filtered.length===0){
@@ -18617,6 +18625,7 @@ function sfRender(){
     var cc='sf-card'+(r.durum==='Tamamlandı'?' tamamlandi':'')+(td==='gecti'&&r.durum!=='Tamamlandı'?' termin-gecti':'')+(td==='yakin'&&r.durum!=='Tamamlandı'?' termin-yakin':'');
     var bc='',bt='';
     if(r.durum==='Tamamlandı'){bc='sf-badge-tamam';bt='📦 Tamamlandı';}
+    else if(r.durum==='Üretimde'){bc='sf-badge-uretim';bt='🏭 Üretimde';}
     else if(r.durum==='Aktif'){bc='sf-badge-aktif';bt='✅ Aktif';}
     else if(td==='gecti'){bc='sf-badge-gecti';bt='⚠ Termin Geçti';}
     else{bc='sf-badge-bekle';bt='⏳ Beklemede';}
@@ -18624,6 +18633,7 @@ function sfRender(){
     if(r.terminTarihi){terminHtml='<span class="sf-termin-chip '+td+'">'+sEsc(r.terminTarihi)+'</span>';}
     function sfRow(lbl,val){if(!val&&val!==0)return '';return '<div class="sf-row"><span class="sf-lbl">'+lbl+'</span><span class="sf-val">'+sEsc(val)+'</span></div>';}
     var acts=canEdit?
+      (r.durum!=='Üretimde'&&r.durum!=='Tamamlandı'?'<button class="sf-act-btn sf-act-uretim" onclick="window.satisUretimeAl('+ri+')">🏭 Üretime Al</button>':'')+
       '<button class="sf-act-btn sf-act-edit" onclick="window.openSatisEdit('+ri+')">✏️ Düzenle</button>'+
       '<button class="sf-act-btn sf-act-del" onclick="window.deleteSatisRow('+ri+')">✕ Sil</button>':'';
     var card=document.createElement('div'); card.className=cc;
@@ -18654,7 +18664,7 @@ window._sfFilter=function(f){
 
 function sfOpen(){var m=document.getElementById('satisModal');if(m)m.classList.add('open');setTimeout(function(){var e=document.getElementById('sfMakineAdi');if(e)e.focus();},80);}
 window.closeSatisModal=function(){var m=document.getElementById('satisModal');if(m)m.classList.remove('open');};
-function sfClear(){['sfMakineAdi','sfYon','sfOpsiyon','sfFirma','sfIl','sfSeriNo','sfTermin','sfDurum','sfAciklama'].forEach(function(id){var e=document.getElementById(id);if(e)e.value='';});var d=document.getElementById('sfDurum');if(d)d.value='Beklemede';}
+function sfClear(){['sfMakineAdi','sfYon','sfOpsiyon','sfFirma','sfIl','sfSeriNo','sfTermin','sfDurum','sfAciklama'].forEach(function(id){var e=document.getElementById(id);if(e)e.value='';});var d=document.getElementById('sfDurum');if(d)d.value='Aktif';}
 function sfFill(r){function sv(id,v){var e=document.getElementById(id);if(e)e.value=v||'';}sv('sfMakineAdi',r.makineAdi);sv('sfYon',r.yon);sv('sfOpsiyon',r.opsiyon);sv('sfFirma',r.firma);sv('sfIl',r.il);sv('sfSeriNo',r.seriNo);sv('sfTermin',trToISO(r.terminTarihi));sv('sfDurum',r.durum||'Beklemede');sv('sfAciklama',r.aciklama);}
 
 window.openSatisYeni=function(){_sfEditIdx=-1;var t=document.getElementById('sfModalTitle');if(t)t.textContent='➕ YENİ SATIŞ KAYDI';sfClear();sfOpen();};
@@ -18678,6 +18688,13 @@ window.saveSatisRow=function(){
   if(_sfEditIdx>=0){row.kayitTarihi=sheet.rows[_sfEditIdx].kayitTarihi||row.kayitTarihi;sheet.rows[_sfEditIdx]=row;}
   else{sheet.rows.push(row);}
   window.closeSatisModal(); sfRender();
+  if(typeof fbSaveAll==='function'&&typeof isOnline!=='undefined'&&isOnline)fbSaveAll();
+};
+
+window.satisUretimeAl=function(ri){
+  var r=getSatisRows()[ri]; if(!r)return;
+  r.durum='Üretimde';
+  sfRender();
   if(typeof fbSaveAll==='function'&&typeof isOnline!=='undefined'&&isOnline)fbSaveAll();
 };
 
