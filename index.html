@@ -13914,6 +13914,27 @@ if (window._db) setTimeout(snLoad, 1500);
 })();
 </script>
 
+<style>
+/* Servis Takip araç çubuğu: kayan grup seçici + seçili grubun düğmeleri */
+.st-arac{--r:245,166,35;display:flex;align-items:center;gap:14px;background:#161616;border:1px solid #2a2a2a;border-radius:12px;padding:6px;margin-bottom:16px;font-family:'Barlow Condensed',sans-serif;}
+.st-arac[data-g="rapor"]{--r:196,158,245}.st-arac[data-g="drive"]{--r:95,211,187}.st-arac[data-g="yedek"]{--r:110,172,255}
+.st-arac-sec{position:relative;display:grid;grid-template-columns:repeat(4,1fr);flex:0 0 400px;background:#0e0e0e;border-radius:8px;}
+.st-arac-top{position:absolute;top:0;bottom:0;left:0;width:25%;border-radius:8px;background:rgba(var(--r),.18);box-shadow:inset 0 0 0 1px rgba(var(--r),.55);transition:transform .32s cubic-bezier(.3,1.25,.5,1),background .3s,box-shadow .3s;}
+.st-arac-sec button{position:relative;background:none;border:0;border-radius:8px;color:#a5a5a5;min-height:38px;padding:0 6px;font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.8px;cursor:pointer;white-space:nowrap;transition:color .2s;}
+.st-arac-sec button:hover{color:#eee}.st-arac-sec button[aria-pressed="true"]{color:rgb(var(--r))}
+.st-arac-serit{flex:1;min-width:0;overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;}
+.st-arac-serit::-webkit-scrollbar{display:none}
+.st-arac-serit.sag{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 36px),transparent)}
+.st-arac-grup{display:none;flex-wrap:wrap;gap:8px;padding:1px}.st-arac-grup.acik{display:flex}
+.st-arac-grup button{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 13px;background:rgba(var(--r),.08);color:rgb(var(--r));border:1px solid rgba(var(--r),.3);border-radius:7px;font:700 13px 'Barlow Condensed',sans-serif;letter-spacing:.8px;cursor:pointer;white-space:nowrap;transition:background .15s,transform .15s;}
+.st-arac-grup button:hover{background:rgba(var(--r),.2);transform:translateY(-1px)}
+.st-arac button:focus-visible{outline:2px solid rgb(var(--r));outline-offset:-2px}
+.st-arac-grup.sagdan button{animation:stAracKay .3s both;--x:34px}.st-arac-grup.soldan button{animation:stAracKay .3s both;--x:-34px}
+.st-arac-grup button:nth-child(2){animation-delay:.03s}.st-arac-grup button:nth-child(3){animation-delay:.06s}.st-arac-grup button:nth-child(4){animation-delay:.09s}.st-arac-grup button:nth-child(5){animation-delay:.12s}
+@keyframes stAracKay{from{opacity:0;transform:translateX(var(--x))}}
+@media(max-width:820px){.st-arac{flex-direction:column;align-items:stretch;gap:8px;margin-bottom:12px}.st-arac-grup{flex-wrap:nowrap;width:max-content}.st-arac-sec{flex:none}.st-arac-sec button{min-height:42px;font-size:13px;letter-spacing:.3px;padding:0 2px}.st-arac-grup button{min-height:42px}}
+@media(prefers-reduced-motion:reduce){.st-arac-top{transition:none}.st-arac-grup button{animation:none!important}}
+</style>
 <script>
 // ═══════════════════════════════════════════════════════════
 // SERVİS TAKİP — Google Drive klasör düğmeleri
@@ -14000,10 +14021,9 @@ window.stDriveAyar = function() {
 };
 
 window.stDriveDugmeler = function() {
-  var st = 'background:rgba(66,190,165,.12);color:#5fd3bb;border:1px solid rgba(66,190,165,.35);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;';
   return Object.keys(DRV).map(function(k) {
-    return '<button onclick="window.stDriveAc(\'' + k + '\')" title="Google Drive klasörünü yeni sekmede aç" style="' + st + '">📁 ' + DRV[k] + '</button>';
-  }).join('') + (admin() ? '<button onclick="window.stDriveAyar()" title="Drive bağlantılarını değiştir" aria-label="Drive bağlantılarını değiştir" style="' + st + 'padding:7px 9px;">⚙</button>' : '');
+    return '<button onclick="window.stDriveAc(\'' + k + '\')" title="Google Drive klasörünü yeni sekmede aç">📁 ' + DRV[k] + '</button>';
+  }).join('') + (admin() ? '<button onclick="window.stDriveAyar()" title="Drive bağlantılarını değiştir">⚙ Bağlantılar</button>' : '');
 };
 })();
 
@@ -14118,20 +14138,8 @@ function stRender() {
       '<div><div style="font-family:Barlow Condensed,sans-serif;font-size:22px;font-weight:700;letter-spacing:2px;color:var(--orange);">🔧 SERVİS TAKİP SİSTEMİ</div>'+
       '<div style="font-size:12px;color:#555;font-family:Barlow Condensed,sans-serif;letter-spacing:1px;margin-top:3px;">Servis Planlaması, Stok ve Fatura Takibi</div></div>'+
     '</div>'+
-    '<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">'+
-      (typeof window.stDriveDugmeler === 'function' ? window.stDriveDugmeler() : '')+
-      '<button class="st-form-btn st-form-btn-servis" onclick="window.openServistTalepFormu()">📋 Servis Talep Formu</button>'+
-      '<button class="st-form-btn st-form-btn-teklif" onclick="window.openParcaTeklifFormu()">💰 Parça Teklif Formu</button>'+
-      '<button class="st-form-btn st-form-btn-teklif" onclick="window.openPeriyodikBakimTeklifi()">🛠 Periyodik Bakım Teklifi</button>'+
-      '<button class="st-form-btn" onclick="window.openPartsQuoteForm()" style="background:rgba(90,160,255,.12);color:#5aa0ff;border:1px solid rgba(90,160,255,.3);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">💰 Parts Quote Form</button>'+
-      '<button onclick="window.openInvoiceModal()" style="background:rgba(127,218,158,.1);color:#7fda9e;border:1px solid rgba(127,218,158,.35);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">📄 Invoice / Packing</button>'+
-      '<button onclick="window.stFaturaRaporuAc()" title="Tarih aralığına göre faturaları ve detaylarını göster" style="background:rgba(192,132,252,.1);color:#c49ef5;border:1px solid rgba(192,132,252,.35);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;">🧾 FATURA RAPORU</button>'+
-      ((typeof window.stAltGorur !== 'function' || window.stAltGorur('Genel Rapor.html')) ? '<button onclick="window.stYillikRaporAc()" title="Seçilen yılın firma, ay ve kategori bazında grafikli raporu" style="background:#F5A623;color:#1A1A1A;border:1px solid #F5A623;border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;">📊 YILLIK RAPOR</button>' : '')+
-      '<button onclick="window.stExportJSON()" title="Tüm Servis Takip verisini (tüm sayfalar) JSON dosyası olarak bilgisayara indir" style="background:rgba(245,166,35,.1);color:var(--orange);border:1px solid rgba(245,166,35,.35);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">💾 Yedek Al</button>'+
-      '<button onclick="window.stImportJSON()" title="Daha önce indirdiğin JSON yedeğini geri yükle" style="background:rgba(150,150,150,.1);color:#aaa;border:1px solid rgba(150,150,150,.3);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">📂 Geri Yükle</button>'+
-      '<button onclick="window.stForceCloudLoad()" title="Firebase\'deki güncel veriyi zorla bu cihaza yükle (yereldeki gönderilmemiş değişiklikleri ezer)" style="background:rgba(90,160,255,.1);color:#5aa0ff;border:1px solid rgba(90,160,255,.3);border-radius:6px;padding:7px 14px;font-family:Barlow Condensed,sans-serif;font-size:12px;font-weight:700;letter-spacing:1px;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .15s;">☁️ Buluttan Yükle</button>'+
-    '</div>'+
   '</div>'+
+  stAracHtml()+
   '<div style="display:flex;gap:0;border-bottom:1px solid #222;margin-bottom:20px;overflow-x:auto;flex-wrap:wrap;">'+tabs+'</div>'+
   '<div id="stContent"></div>';
 
@@ -14141,7 +14149,59 @@ function stRender() {
   }
   stRenderContent();
   stKonumVer(_konum);
+  stAracKur();
 }
+
+// ── Araç çubuğu: düğmeler dört grupta, aynı anda yalnızca biri görünür ──
+var ST_ARAC = [['form', 'Formlar'], ['rapor', 'Raporlar'], ['drive', 'Drive'], ['yedek', 'Yedek']];
+var ST_ARAC_LS = 'orimak_st_arac', _stAracSec = 'form', _stAracSol = 0;
+try { var _sa = localStorage.getItem(ST_ARAC_LS); if (ST_ARAC.some(function(g){ return g[0] === _sa; })) _stAracSec = _sa; } catch(e) {}
+function stAracSira(k) { return ST_ARAC.findIndex(function(g){ return g[0] === k; }); }
+function stAracHtml() {
+  var b = function(is, ad, ipucu) { return '<button onclick="window.' + is + '()"' + (ipucu ? ' title="' + ipucu + '"' : '') + '>' + ad + '</button>'; };
+  var yillik = typeof window.stAltGorur !== 'function' || window.stAltGorur('Genel Rapor.html');
+  var ic = {
+    form: b('openServistTalepFormu', '📋 Servis Talep Formu') + b('openParcaTeklifFormu', '💰 Parça Teklif Formu') +
+      b('openPeriyodikBakimTeklifi', '🛠 Periyodik Bakım Teklifi') + b('openPartsQuoteForm', '💰 Parts Quote Form') + b('openInvoiceModal', '📄 Invoice / Packing'),
+    rapor: b('stFaturaRaporuAc', '🧾 Fatura Raporu', 'Tarih aralığına göre faturaları ve detaylarını göster') +
+      (yillik ? b('stYillikRaporAc', '📊 Yıllık Rapor', 'Seçilen yılın firma, ay ve kategori bazında grafikli raporu') : ''),
+    drive: typeof window.stDriveDugmeler === 'function' ? window.stDriveDugmeler() : '',
+    yedek: b('stExportJSON', '💾 Yedek Al', 'Tüm Servis Takip verisini (tüm sayfalar) JSON dosyası olarak bilgisayara indir') +
+      b('stImportJSON', '📂 Geri Yükle', 'Daha önce indirdiğin JSON yedeğini geri yükle') +
+      b('stForceCloudLoad', '☁️ Buluttan Yükle', 'Firebase\'deki güncel veriyi zorla bu cihaza yükle (yereldeki gönderilmemiş değişiklikleri ezer)')
+  };
+  return '<div class="st-arac" id="stArac" data-g="' + _stAracSec + '"><div class="st-arac-sec" role="group" aria-label="Araç grubu">' +
+    '<span class="st-arac-top" style="transform:translateX(' + stAracSira(_stAracSec) * 100 + '%)"></span>' +
+    ST_ARAC.map(function(g) { return '<button data-arac="' + g[0] + '" aria-pressed="' + (g[0] === _stAracSec) + '" onclick="stAracSecim(\'' + g[0] + '\')">' + g[1] + '</button>'; }).join('') +
+    '</div><div class="st-arac-serit">' +
+    ST_ARAC.map(function(g) { return '<div class="st-arac-grup' + (g[0] === _stAracSec ? ' acik' : '') + '" data-grup="' + g[0] + '">' + ic[g[0]] + '</div>'; }).join('') +
+    '</div></div>';
+}
+// Sağda görünmeyen düğme varsa kenarı soluklaştır
+function stAracKenar() {
+  var s = document.querySelector('#stArac .st-arac-serit');
+  if (s) s.classList.toggle('sag', s.scrollLeft + s.clientWidth < s.scrollWidth - 2);
+}
+function stAracKur() {
+  var s = document.querySelector('#stArac .st-arac-serit');
+  if (!s) return;
+  s.scrollLeft = _stAracSol;   // bulut güncellemesi ekranı yeniden çizince şerit başa dönmesin
+  s.addEventListener('scroll', function() { _stAracSol = s.scrollLeft; stAracKenar(); }, { passive: true });
+  stAracKenar();
+  if (window.ResizeObserver) new ResizeObserver(stAracKenar).observe(s);
+}
+window.stAracSecim = function(k) {
+  var ar = document.getElementById('stArac'), yeni = stAracSira(k), eski = stAracSira(_stAracSec);
+  if (!ar || yeni < 0 || yeni === eski) return;
+  _stAracSec = k; _stAracSol = 0;
+  try { localStorage.setItem(ST_ARAC_LS, k); } catch(e) {}
+  ar.dataset.g = k;
+  ar.querySelector('.st-arac-top').style.transform = 'translateX(' + yeni * 100 + '%)';
+  ar.querySelectorAll('[data-arac]').forEach(function(b) { b.setAttribute('aria-pressed', b.dataset.arac === k); });
+  ar.querySelectorAll('.st-arac-grup').forEach(function(g) { g.className = 'st-arac-grup' + (g.dataset.grup === k ? ' acik ' + (yeni > eski ? 'sagdan' : 'soldan') : ''); });
+  ar.querySelector('.st-arac-serit').scrollLeft = 0;
+  stAracKenar();
+};
 
 
 // ── Tarih parse yardımcı (GG.AA.YYYY veya AA.YYYY) ──
