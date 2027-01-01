@@ -23575,6 +23575,12 @@ async function hazirOl(){
   return false;
 }
 
+// Makine Notları aynı oturum anahtarını kullanır (yenile: eskimiş anahtarı atıp yeniden gir)
+window.asOturumAl = async function(yenile){
+  if (yenile) { AS.o = null; AS.token = null; try { localStorage.removeItem(LS_TOKEN); } catch(e){} }
+  return (await hazirOl()) ? AS.token : null;
+};
+
 // ───────── Modal iskeleti ─────────
 function modal(ic, genis){
   var o = document.createElement('div'); o.className = 'as-ortu';
@@ -24733,10 +24739,11 @@ if (window._db) bcStartListen();
 <script>
 // ═══════════════════════════════════════════════════════════
 // MAKİNE — Servis Takip alt sekmesi (Bıçak Takip'in yanında)
-// İçindeki sayfa: Kaset Ofset. Hesap kodu Dijital Araçlar > CUDBOX
+// İçindeki sayfalar: Kaset Ofset ve Makine Notları (ayrı modül, aşağıda).
+// Kaset Ofset hesap kodu Dijital Araçlar > CUDBOX
 // Üretici sayfasındaki Kaset Ofset ile aynıdır; formül değişirse
 // iki yerde birden değiştirilmeli.
-// Son giriş bu cihazda saklanır (cudbox_kaset_ofset), buluta yazılmaz.
+// Kaset Ofset'te son giriş bu cihazda saklanır (cudbox_kaset_ofset), buluta yazılmaz.
 // ═══════════════════════════════════════════════════════════
 (function(){
 
@@ -24879,13 +24886,27 @@ function mkKok() {
   if (!mkDugum) {
     mkDugum = document.createElement('div');
     mkDugum.id = 'mkPanel';
-    mkDugum.innerHTML = '<div class="mk-head">⚙️ MAKİNE<small>Kaset Ofset</small></div>' + MK_HTML;
+    mkDugum.innerHTML = '<div class="mk-head">⚙️ MAKİNE</div>' +
+      '<div class="mk-gecis" role="group" aria-label="Makine sayfaları"><button data-mk-sayfa="kaset">📏 Kaset Ofset</button><button data-mk-sayfa="notlar">📒 Makine Notları</button></div>' +
+      '<div id="mkKaset">' + MK_HTML + '</div><div id="mkNotlar" hidden></div>';
+    mkDugum.querySelectorAll('[data-mk-sayfa]').forEach(function(b) { b.onclick = function() { mkSayfaAc(b.getAttribute('data-mk-sayfa')); }; });
     ['focusin', 'input'].forEach(function(olay) { mkDugum.addEventListener(olay, function(e) { mkOdak = e.target; }); });
     // Kullanıcı başka yere geçtiyse odağı unut; düğüm ekrandan söküldüyse hatırla
     document.addEventListener('pointerdown', function(e) { if (!mkDugum.contains(e.target)) mkOdak = null; }, true);
     document.addEventListener('focusin', function(e) { if (!mkDugum.contains(e.target)) mkOdak = null; });
   }
   return mkDugum;
+}
+// Makine içindeki sayfalar: Kaset Ofset / Makine Notları (son açılan hatırlanır)
+var mkSayfa = null;
+function mkSayfaAc(ad) {
+  if (ad === mkSayfa) return;
+  mkSayfa = ad;
+  try { localStorage.setItem('orimak_mk_sayfa', ad); } catch(e) {}
+  mkKok().querySelectorAll('[data-mk-sayfa]').forEach(function(b) { b.setAttribute('aria-pressed', String(b.getAttribute('data-mk-sayfa') === ad)); });
+  koEl('mkKaset').hidden = ad !== 'kaset';
+  koEl('mkNotlar').hidden = ad !== 'notlar';
+  if (ad === 'notlar') window.mnAc(koEl('mkNotlar'));
 }
 function koEl(id) { return mkKok().querySelector('#' + id); }
 function koToast(m) {
@@ -25251,7 +25272,9 @@ window.mkSekmeAc = function() {
   window._bcAcik = false;
   window._asNotlarAcik = false;
   if (typeof window.asSekmeStil === 'function') { try { window.asSekmeStil(); } catch(e) {} }
+  var notlarAcikti = mkSayfa === 'notlar';
   if (typeof window.stRenderContent === 'function') window.stRenderContent();
+  if (notlarAcikti) window.mnAc(koEl('mkNotlar'));   // başkalarının eklediği notlar da gelsin
 };
 // stRenderContent çağırır: Makine sekmesi açıkken içerik alanını biz çizeriz
 window.mkIcerikCiz = function(box) {
@@ -25264,6 +25287,7 @@ window.mkIcerikCiz = function(box) {
     if (o && d.contains(o)) { o.focus({ preventScroll: true }); if (sec) o.setSelectionRange(sec[0], sec[1]); }
   }
   koInit();
+  if (!mkSayfa) { var son = null; try { son = localStorage.getItem('orimak_mk_sayfa'); } catch(e) {} mkSayfaAc(son === 'notlar' ? 'notlar' : 'kaset'); }
   // stRender sekme çubuğunu yeniden kurunca son açık sayfa da seçili görünmesin
   document.querySelectorAll('.st-mtab').forEach(function(t) {
     t.classList.remove('active');
@@ -25283,6 +25307,246 @@ window.mkIcerikCiz = function(box) {
   };
 });
 
+})();
+</script>
+<style>
+/* Servis Takip › Makine › Makine Notları */
+#mkPanel .mk-gecis{display:inline-flex;background:#0e0e0e;border:1px solid #2a2a2a;border-radius:10px;padding:4px;margin-bottom:16px;gap:4px;max-width:100%;}
+#mkPanel .mk-gecis button{background:none;border:0;border-radius:7px;color:#aaa;min-height:40px;padding:0 18px;font:700 14px 'Barlow Condensed',sans-serif;letter-spacing:.8px;cursor:pointer;transition:background .2s,color .2s;}
+#mkPanel .mk-gecis button[aria-pressed="true"]{background:var(--orange);color:#141414;}
+#mkPanel button:focus-visible,#mkPanel .mn-dosya:focus-visible{outline:2px solid var(--orange);outline-offset:2px;}
+#mkNotlar{font-family:Barlow,sans-serif;max-width:1000px;}
+#mkNotlar .mn-ust{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:14px;}
+#mkNotlar .mn-in{width:100%;box-sizing:border-box;background:#141414;border:1px solid #3a3a3a;color:#eee;border-radius:7px;padding:10px 12px;font:15px/1.5 Barlow,sans-serif;outline:none;}
+#mkNotlar .mn-in:focus{border-color:var(--orange);}
+#mkNotlar .mn-ara{flex:1 1 220px;width:auto;}
+#mkNotlar textarea.mn-in{min-height:120px;resize:vertical;}
+#mkNotlar label.mn-et{display:block;font-size:13px;color:#aaa;margin:12px 0 5px;}
+#mkNotlar .mn-form{background:#1e1e1e;border:1px solid var(--orange);border-radius:10px;padding:16px;margin-bottom:16px;animation:mnGel .25s ease both;}
+#mkNotlar .mn-birak{display:block;border:1px dashed #555;border-radius:8px;padding:16px;text-align:center;color:#aaa;font-size:14px;cursor:pointer;transition:border-color .15s,background .15s;}
+#mkNotlar .mn-birak:hover,#mkNotlar .mn-birak.ust,#mkNotlar .mn-birak:focus-within{border-color:var(--orange);background:rgba(245,166,35,.07);color:#eee;}
+#mkNotlar .mn-birak input{position:absolute;opacity:0;width:1px;height:1px;}
+#mkNotlar .mn-sira{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;}
+#mkNotlar .mn-kart{background:#1e1e1e;border:1px solid #2a2a2a;border-radius:10px;padding:14px 16px;margin-bottom:10px;animation:mnGel .25s ease both;}
+#mkNotlar .mn-kart h4{margin:0;font-size:17px;font-weight:600;color:#eee;overflow-wrap:anywhere;}
+#mkNotlar .mn-kbas{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;}
+#mkNotlar .mn-metin{white-space:pre-wrap;overflow-wrap:anywhere;color:#ccc;font-size:15px;line-height:1.55;margin-top:6px;}
+#mkNotlar .mn-metin a{color:var(--orange);}
+#mkNotlar .mn-bilgi{font-size:12px;color:#888;margin-top:10px;}
+#mkNotlar .mn-is{display:flex;gap:6px;flex:none;}
+#mkNotlar .mn-is button{background:none;border:1px solid #3a3a3a;color:#aaa;border-radius:6px;min-height:34px;padding:0 10px;font:600 13px Barlow,sans-serif;cursor:pointer;}
+#mkNotlar .mn-is button:hover{color:#eee;border-color:#777;}
+#mkNotlar .mn-dosya{display:inline-flex;align-items:center;gap:8px;max-width:100%;background:rgba(245,166,35,.1);border:1px solid rgba(245,166,35,.4);color:#f2c477;border-radius:7px;padding:8px 12px;font:600 14px Barlow,sans-serif;cursor:pointer;text-align:left;transition:background .15s;}
+#mkNotlar button.mn-dosya:hover{background:rgba(245,166,35,.22);}
+#mkNotlar .mn-dosya span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;}
+#mkNotlar .mn-dosya small{color:#aaa;font-weight:400;flex:none;}
+#mkNotlar .mn-x{cursor:pointer;color:#aaa;min-width:30px;min-height:30px;background:none;border:0;font-size:15px;}
+#mkNotlar .mn-alan{font-size:13px;color:#aaa;margin-top:16px;}
+#mkNotlar .mn-cubuk{height:6px;background:#2a2a2a;border-radius:3px;overflow:hidden;margin-top:6px;max-width:320px;}
+#mkNotlar .mn-cubuk i{display:block;height:100%;background:var(--orange);transition:width .3s;}
+#mkNotlar .mn-mesaj{background:#1e1e1e;border:1px solid #2a2a2a;border-radius:10px;padding:22px;color:#aaa;font-size:15px;text-align:center;}
+#mkNotlar .mn-hata{color:#ff8a8d;font-size:14px;margin-top:10px;}
+#mkNotlar .mn-hata:empty{display:none;}
+#mkNotlar button[disabled]{opacity:.5;pointer-events:none;}
+@keyframes mnGel{from{opacity:0;transform:translateY(8px)}}
+@media(max-width:820px){#mkPanel .mk-gecis{display:flex}#mkPanel .mk-gecis button{flex:1;padding:0 8px}#mkNotlar .mn-is button,#mkNotlar .mn-dosya{min-height:42px}}
+@media(prefers-reduced-motion:reduce){#mkNotlar *{animation:none!important;transition:none!important}}
+</style>
+<script>
+// ═══════════════════════════════════════════════════════════
+// MAKİNE NOTLARI — Servis Takip › Makine içinde ikinci sayfa
+// Not ve PDF'ler Supabase'de, kapalı depoda durur (Firestore'a dokunmaz).
+// Sunucu: supabase/functions/makine-notlari · Kurulum: supabase/KURULUM.md
+// ═══════════════════════════════════════════════════════════
+(function(){
+'use strict';
+var MN = { kok: null, veri: null, duzenlenen: null, yeniDosya: [], mesgul: false };
+var URL_MN = (typeof SB_URL !== 'undefined' ? SB_URL : '') + '/functions/v1/makine-notlari';
+var HTML =
+  '<div class="mn-ust"><button class="mk-btn mk-btn-primary" data-mn="yeni">＋ Yeni not</button>' +
+  '<input type="search" class="mn-in mn-ara" id="mnAra" placeholder="Notlarda ve PDF adlarında ara" aria-label="Notlarda ara"></div>' +
+  '<form class="mn-form" id="mnForm" hidden>' +
+    '<label class="mn-et" for="mnBaslik" style="margin-top:0">Başlık</label><input class="mn-in" id="mnBaslik" maxlength="200" placeholder="Örn. BC410PRO bıçak ayarı">' +
+    '<label class="mn-et" for="mnMetin">Not</label><textarea class="mn-in" id="mnMetin" maxlength="50000"></textarea>' +
+    '<label class="mn-et">PDF dosyaları</label>' +
+    '<label class="mn-birak" id="mnBirak">PDF seç ya da buraya sürükle (dosya başına en fazla 50 MB)<input type="file" id="mnDosya" accept="application/pdf,.pdf" multiple></label>' +
+    '<div class="mn-sira" id="mnSecilen"></div><div class="mn-hata" id="mnHata" role="alert"></div>' +
+    '<div class="mn-sira"><button type="submit" class="mk-btn mk-btn-primary" id="mnKaydet">Kaydet</button><button type="button" class="mk-btn" data-mn="vazgec" id="mnVazgec">Vazgeç</button></div>' +
+  '</form><div id="mnListe"></div><div class="mn-alan" id="mnAlan"></div>';
+
+function el(id) { return MN.kok.querySelector('#' + id); }
+function esc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;'); }
+function boyutYaz(b) { return b >= 1048576 ? (b / 1048576).toFixed(1).replace('.', ',') + ' MB' : Math.max(1, Math.round(b / 1024)) + ' KB'; }
+function ara(s) { return String(s || '').toLocaleLowerCase('tr-TR'); }
+
+async function api(islem, veri, tekrar) {
+  var token = await window.asOturumAl(!!tekrar);
+  if (!token) throw new Error('Oturum açılamadı. Sayfayı yenileyip tekrar girin.');
+  var r, j = null;
+  try {
+    r = await fetch(URL_MN, { method: 'POST', headers: { 'Content-Type': 'application/json', 'apikey': SB_KEY, 'Authorization': 'Bearer ' + SB_KEY }, body: JSON.stringify(Object.assign({}, veri, { islem: islem, token: token })) });
+  } catch(e) { throw new Error('Bağlantı kurulamadı. İnternetini kontrol edip tekrar dene.'); }
+  try { j = await r.json(); } catch(e) {}
+  if (r.status === 404 && !(j && j.hata)) throw new Error('Makine Notları sunucusu henüz kurulmamış.');
+  if (r.status === 401 && !tekrar) return api(islem, veri, true);   // oturum anahtarı eskimiş
+  if (!r.ok) throw new Error((j && j.hata) || ('Sunucu hatası ' + r.status));
+  return j;
+}
+
+function listeCiz() {
+  var k = el('mnListe');
+  if (!MN.veri) return;
+  var s = ara(el('mnAra').value).trim();
+  var l = MN.veri.notlar.filter(function(n) { return !s || ara([n.baslik, n.metin].concat(n.dosyalar.map(function(d) { return d.ad; })).join(' ')).indexOf(s) !== -1; });
+  k.innerHTML = l.length ? l.map(function(n) {
+    var metin = esc(n.metin).replace(/https?:\/\/[^\s<]+/g, function(u) { return '<a href="' + u + '" target="_blank" rel="noopener">' + u + '</a>'; });
+    return '<article class="mn-kart"><div class="mn-kbas"><h4>' + esc(n.baslik) + '</h4>' +
+      (n.degisir ? '<div class="mn-is"><button data-mn="duzenle" data-id="' + n.id + '">Düzenle</button><button data-mn="sil" data-id="' + n.id + '">Sil</button></div>' : '') + '</div>' +
+      (n.metin ? '<div class="mn-metin">' + metin + '</div>' : '') +
+      (n.dosyalar.length ? '<div class="mn-sira">' + n.dosyalar.map(function(d) { return '<button class="mn-dosya" data-mn="ac" data-id="' + d.id + '" title="' + esc(d.ad) + '">📄 <span>' + esc(d.ad) + '</span><small>' + boyutYaz(d.boyut) + '</small></button>'; }).join('') + '</div>' : '') +
+      '<div class="mn-bilgi">' + esc(n.yazan) + ', ' + new Date(n.guncelleme).toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric' }) + '</div></article>';
+  }).join('') : '<div class="mn-mesaj">' + (s ? 'Aramayla eşleşen not yok.' : 'Henüz not yok. “Yeni not” ile ilkini ekle.') + '</div>';
+  el('mnAlan').innerHTML = 'PDF alanı: ' + boyutYaz(MN.veri.kullanilan) + ' / ' + Math.round(MN.veri.toplam / 1048576) + ' MB kullanıldı<div class="mn-cubuk"><i style="width:' + Math.min(100, MN.veri.kullanilan / MN.veri.toplam * 100) + '%"></i></div>';
+}
+async function yukle() {
+  if (!MN.veri) el('mnListe').innerHTML = '<div class="mn-mesaj">Notlar yükleniyor…</div>';
+  try { MN.veri = await api('liste'); listeCiz(); }
+  catch(e) {
+    if (MN.veri) { alert(e.message); return; }
+    el('mnListe').innerHTML = '<div class="mn-mesaj">' + esc(e.message) + '<div class="mn-sira" style="justify-content:center"><button class="mk-btn" data-mn="yenile">Tekrar dene</button></div></div>';
+  }
+}
+
+// ── Form ──
+function secilenCiz() {
+  var eski = MN.duzenlenen ? MN.duzenlenen.dosyalar : [];
+  el('mnSecilen').innerHTML = eski.map(function(d) { return '<div class="mn-dosya">📄 <span>' + esc(d.ad) + '</span><button type="button" class="mn-x" data-mn="dosyasil" data-id="' + d.id + '" aria-label="' + esc(d.ad) + ' dosyasını sil">✕</button></div>'; }).join('') +
+    MN.yeniDosya.map(function(f, i) { return '<div class="mn-dosya">📄 <span>' + esc(f.name) + '</span><small id="mnYuzde' + i + '">' + boyutYaz(f.size) + '</small><button type="button" class="mn-x" data-mn="cikar" data-id="' + i + '" aria-label="' + esc(f.name) + ' dosyasını çıkar">✕</button></div>'; }).join('');
+}
+function formAc(n) {
+  MN.duzenlenen = n || null; MN.yeniDosya = [];
+  el('mnBaslik').value = n ? n.baslik : ''; el('mnMetin').value = n ? n.metin : ''; el('mnHata').textContent = '';
+  secilenCiz();
+  el('mnForm').hidden = false;
+  el('mnForm').scrollIntoView({ block: 'center' });
+  el('mnBaslik').focus({ preventScroll: true });
+}
+function formKapat() { el('mnForm').hidden = true; MN.duzenlenen = null; MN.yeniDosya = []; }
+function degisti() {
+  if (el('mnForm').hidden) return false;
+  var n = MN.duzenlenen;
+  return MN.yeniDosya.length > 0 || el('mnBaslik').value !== (n ? n.baslik : '') || el('mnMetin').value !== (n ? n.metin : '');
+}
+function dosyaEkle(liste) {
+  if (MN.mesgul) return;
+  var red = [];
+  Array.prototype.forEach.call(liste, function(f) {
+    if (!/\.pdf$/i.test(f.name) && f.type !== 'application/pdf') red.push(f.name + ' PDF değil.');
+    else if (f.size > 50 * 1048576) red.push(f.name + ' 50 MB sınırını aşıyor (' + boyutYaz(f.size) + ').');
+    else if (!f.size) red.push(f.name + ' boş.');
+    else MN.yeniDosya.push(f);
+  });
+  el('mnHata').textContent = red.join(' ');
+  secilenCiz();
+}
+function gonder(url, dosya, ilerleme) {
+  return new Promise(function(tamam, hata) {
+    var x = new XMLHttpRequest();
+    x.open('PUT', url);
+    x.setRequestHeader('apikey', SB_KEY);
+    x.setRequestHeader('Content-Type', 'application/pdf');
+    x.upload.onprogress = function(e) { if (e.lengthComputable) ilerleme(Math.round(e.loaded / e.total * 100)); };
+    x.onload = function() { x.status >= 200 && x.status < 300 ? tamam() : hata(new Error(dosya.name + ' yüklenemedi (hata ' + x.status + ').')); };
+    x.onerror = function() { hata(new Error(dosya.name + ' yüklenemedi, bağlantı koptu.')); };
+    x.send(dosya);
+  });
+}
+async function kaydet() {
+  if (MN.mesgul) return;
+  var baslik = el('mnBaslik').value.trim(), metin = el('mnMetin').value;
+  if (!baslik) { el('mnHata').textContent = 'Başlık yaz.'; el('mnBaslik').focus(); return; }
+  MN.mesgul = true; el('mnHata').textContent = '';
+  el('mnForm').querySelectorAll('button,input,textarea').forEach(function(b) { b.disabled = true; });
+  el('mnKaydet').textContent = 'Kaydediliyor…';
+  var hata = null;
+  try {
+    var id = (await api('kaydet', { id: MN.duzenlenen ? MN.duzenlenen.id : null, baslik: baslik, metin: metin })).id;
+    // Yükleme yarıda kalırsa "Kaydet" ikinci bir not açmasın
+    if (!MN.duzenlenen) MN.duzenlenen = { id: id, dosyalar: [] };
+    MN.duzenlenen.baslik = baslik; MN.duzenlenen.metin = metin;
+    while (MN.yeniDosya.length) {
+      var f = MN.yeniDosya[0];
+      var izin = await api('dosya_izin', { not_id: id, ad: f.name, boyut: f.size });
+      await gonder(izin.url, f, function(y) { var g = el('mnYuzde0'); if (g) g.textContent = '%' + y; });
+      await api('dosya_tamam', { id: izin.id });
+      MN.duzenlenen.dosyalar.push({ id: izin.id, ad: f.name, boyut: f.size });
+      MN.yeniDosya.shift();
+      secilenCiz();
+      el('mnSecilen').querySelectorAll('button').forEach(function(b) { b.disabled = true; });
+    }
+  } catch(e) { hata = e; }
+  MN.mesgul = false;
+  el('mnForm').querySelectorAll('button,input,textarea').forEach(function(b) { b.disabled = false; });
+  el('mnKaydet').textContent = 'Kaydet';
+  if (hata) { secilenCiz(); el('mnHata').textContent = hata.message + (MN.duzenlenen && MN.yeniDosya.length ? ' Notun kaydedildi; kalan PDF için Kaydet\'e tekrar bas.' : ''); }
+  else formKapat();
+  if (!hata || MN.duzenlenen) yukle();
+}
+
+// ── Eylemler ──
+async function pdfAc(id) {
+  // Pencere tıklama anında açılır; sonradan açılırsa tarayıcı engeller
+  var p = window.open('', '_blank');
+  if (p) { try { p.opener = null; p.document.title = 'PDF açılıyor…'; } catch(e) {} }
+  try {
+    var u = (await api('dosya_ac', { id: id })).url;
+    if (p) p.location.replace(u); else window.location.href = u;
+  } catch(e) { if (p) p.close(); alert(e.message); }
+}
+async function tikla(e) {
+  var b = e.target.closest('[data-mn]');
+  if (!b || MN.mesgul) return;
+  var is = b.getAttribute('data-mn'), id = Number(b.getAttribute('data-id'));
+  var n = MN.veri && MN.veri.notlar.find(function(x) { return x.id === id; });
+  if (is === 'ac') return pdfAc(id);
+  if (is === 'yenile') return yukle();
+  if (is === 'cikar') { MN.yeniDosya.splice(id, 1); return secilenCiz(); }
+  if (is === 'yeni' || is === 'duzenle' || is === 'vazgec') {
+    if (degisti() && !confirm('Kaydedilmemiş değişiklikler silinsin mi?')) return;
+    return is === 'vazgec' ? formKapat() : formAc(is === 'duzenle' ? n : null);
+  }
+  try {
+    if (is === 'sil') {
+      if (!confirm('“' + n.baslik + '” notu' + (n.dosyalar.length ? ' ve içindeki ' + n.dosyalar.length + ' PDF' : '') + ' kalıcı olarak silinsin mi?')) return;
+      b.disabled = true;
+      await api('sil', { id: id });
+      if (MN.duzenlenen && MN.duzenlenen.id === id) formKapat();
+    } else if (is === 'dosyasil') {
+      var d = MN.duzenlenen.dosyalar.find(function(x) { return x.id === id; });
+      if (!confirm('“' + d.ad + '” kalıcı olarak silinsin mi?')) return;
+      b.disabled = true;
+      await api('dosya_sil', { id: id });
+      MN.duzenlenen.dosyalar = MN.duzenlenen.dosyalar.filter(function(x) { return x.id !== id; });
+      secilenCiz();
+    } else return;
+    yukle();
+  } catch(err) { b.disabled = false; alert(err.message); }
+}
+
+// Makine sayfası bu bölümü ilk kez açınca kurulur; aynı düğüm korunduğu için yazılan taslak kaybolmaz
+window.mnAc = function(kok) {
+  if (!MN.kok) {
+    MN.kok = kok; kok.innerHTML = HTML;
+    kok.addEventListener('click', tikla);
+    el('mnForm').addEventListener('submit', function(e) { e.preventDefault(); kaydet(); });
+    el('mnAra').addEventListener('input', listeCiz);
+    el('mnDosya').addEventListener('change', function() { dosyaEkle(this.files); this.value = ''; });
+    var br = el('mnBirak');
+    ['dragover', 'dragleave', 'drop'].forEach(function(o) { br.addEventListener(o, function(e) { e.preventDefault(); br.classList.toggle('ust', o === 'dragover'); if (o === 'drop') dosyaEkle(e.dataTransfer.files); }); });
+    window.addEventListener('beforeunload', function(e) { if (MN.mesgul || degisti()) e.preventDefault(); });
+  }
+  yukle();
+};
 })();
 </script>
 <script>

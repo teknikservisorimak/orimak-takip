@@ -53,3 +53,16 @@ Bu ayar açık kalırsa site yine çalışır, yalnızca iPhone kısayolu çalı
 - **Hatırlatma gelmiyor**: SQL Editor'da `select * from cron.job_run_details order by start_time desc limit 5;`
   ile zamanlayıcının çalıştığını kontrol et.
 - **Kısayol "Anahtar geçersiz" diyor**: siteden **♻ Yenile** ile yeni bağlantı al.
+
+---
+
+# Makine Notları (Servis Takip › Makine) — kurulum
+
+Notlar ve PDF'ler aynı Supabase projesinde, kapalı tablolarda ve kapalı depoda (`makine-pdf`) durur.
+Önce yukarıdaki Asistan kurulumu yapılmış olmalıdır (oturum kontrolü oradan gelir).
+
+1. **SQL Editor** → **New query** → `supabase/makine-notlari.sql` dosyasının tamamını yapıştır → **Run**.
+2. **Edge Functions** → **Deploy a new function** → **Via Editor** → ad: **`makine-notlari`** →
+   `supabase/functions/makine-notlari/index.ts` dosyasının tamamını yapıştır → **Deploy**.
+
+Ücretsiz plan sınırları (Ocak 2027): projedeki tüm depolarla birlikte 1 GB (PDF'ler için 900 MB ayrıldı), dosya başına 50 MB, ayda 5 GB indirme.
